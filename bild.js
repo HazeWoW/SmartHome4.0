@@ -1,12 +1,18 @@
 'use strict';
 /* SmartHome 4.0 – Zeichnung (Puppenhaus), Welt 440 x 440 */
-const WELT = { w: 440, h: 440 };
+const WELT = { w: 472, get h() { return S.hat.keller ? 524 : 436; } }; // mit Keller höher, rechts Platz für Tonnen
+const deckeY = r => r === 'keller' ? 414 : BODEN[RAUM[r].f] - 170;
+const raumH = r => r === 'keller' ? 100 : 170;
+const sicht = () => RAEUME.filter(r => r !== 'keller' || S.hat.keller);
+const blinkt = r => S.lampe[r].blink && S.t * 3 % 2 < 1;
+const lampeV = r => S.lampe[r].blink ? (blinkt(r) ? 100 : 0) : S.lampe[r].v;
+function figOrt() { const f = S.f; if (f.tr == null) return { x: f.x, y: BODEN[f.fl] }; return f.tb ? { x: TREPPE.u + 6 + (TREPPE.o - TREPPE.u - 6) * f.tr, y: 514 - 108 * f.tr } : { x: TREPPE.u + 6 + (TREPPE.o - TREPPE.u - 6) * f.tr, y: 406 - 180 * f.tr }; }
 let cv, cx, lay, lx, DPR = 1, SC = 1;
 function bildInit(c) { cv = c; cx = c.getContext('2d'); lay = document.createElement('canvas'); lx = lay.getContext('2d'); bildGroesse(); }
 function bildGroesse() {
   const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
   DPR = Math.min(3, window.devicePixelRatio || 1); cv.width = lay.width = Math.round(w * DPR); cv.height = lay.height = Math.round(h * DPR);
-  SC = Math.min(w / WELT.w, h / WELT.h);
+  SC = Math.min(w / WELT.w, h / WELT.h); cv._h = WELT.h;
   cv._ox = (w - WELT.w * SC) / 2; cv._oy = h - WELT.h * SC;
 }
 const weltPunkt = (px, py) => ({ x: (px - cv._ox) / SC, y: (py - cv._oy) / SC });
@@ -18,10 +24,11 @@ const mix = (a, b, t) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i,
 function himmel(c, T, w0, w1, y0) {
   const g = c.createLinearGradient(0, y0, 0, 420), d = T < .5 ? T * 2 : 1, tag = Math.max(0, T * 2 - 1);
   const oben = T < .5 ? mix('#141a33', '#54607f', d) : mix('#54607f', '#8fc3d6', tag), unten = T < .5 ? mix('#2a2d4a', '#e39a6b', d) : mix('#e39a6b', '#f3e6cc', tag);
-  g.addColorStop(0, oben); g.addColorStop(1, unten); c.fillStyle = g; c.fillRect(w0, y0, w1 - w0, 440 - y0);
+  g.addColorStop(0, oben); g.addColorStop(1, unten); c.fillStyle = g; c.fillRect(w0, y0, w1 - w0, 540 - y0);
   if (T < .5) { c.globalAlpha = 1 - T * 2; for (let i = 0; i < 46; i++) { const x = w0 + (i * 97.3 % (w1 - w0)), y = y0 + (i * 53.7 % (260 - y0)); kreis(c, x, y, i % 5 ? .7 : 1.3, '#fff6dc'); } kreis(c, 392, Math.max(y0 + 22, 16), 9, '#f6ecca'); kreis(c, 388, Math.max(y0 + 20, 14), 8, oben); c.globalAlpha = 1; }
   c.fillStyle = mix('#1f2a33', '#9db58c', T); c.beginPath(); c.moveTo(w0, 440); c.lineTo(w0, 330); c.quadraticCurveTo(80, 270, 210, 325); c.quadraticCurveTo(350, 265, w1, 320); c.lineTo(w1, 440); c.fill();
-  c.fillStyle = mix('#1a221f', '#6f8c62', T); c.fillRect(w0, 404, w1 - w0, 40);
+  c.fillStyle = mix('#1a221f', '#6f8c62', T); c.fillRect(w0, 404, w1 - w0, 140);
+  if (S.hat.keller) { c.fillStyle = mix('#241c19', '#7a5a43', T); c.fillRect(w0, 418, w1 - w0, 130); c.fillStyle = mix('#1c1614', '#644834', T); for (let i = 0; i < 60; i++) { const x = w0 + (i * 71.7 % (w1 - w0)); c.beginPath(); c.ellipse(x, 426 + i * 37.3 % 96, 4 + i % 3 * 2, 2.4, 0, 0, 7); c.fill(); } }
 }
 function fenster(c, r, T) {
   const R = RAUM[r], b = BODEN[R.f], [a, e] = R.win, y = b - 138, h = 62, w = e - a;
@@ -35,7 +42,7 @@ function fenster(c, r, T) {
   rr(c, a - 7, y + h + 4, w + 14, 4, 2, '#e6d6bb');
 }
 function lampe(c, r) {
-  const R = RAUM[r], y = BODEN[R.f] - 170, v = S.lampe[r].v, x = R.lampe;
+  const R = RAUM[r], k = r === 'keller', y = deckeY(r) - (k ? 10 : 0), v = lampeV(r), x = R.lampe;
   linie(c, [[x, y], [x, y + 20]], 1.2, '#4c3f38');
   c.beginPath(); c.moveTo(x - 6, y + 20); c.lineTo(x + 6, y + 20); c.quadraticCurveTo(x + 13, y + 24, x + 14, y + 32); c.lineTo(x - 14, y + 32); c.quadraticCurveTo(x - 13, y + 24, x - 6, y + 20); c.fillStyle = S.hat['lampe_' + r] ? '#a9502f' : '#7b6a5c'; c.fill();
   kreis(c, x, y + 33, 4, v ? '#fff3c9' : '#b9ab98');
@@ -43,7 +50,7 @@ function lampe(c, r) {
 function schalterUndMelder(c, r) {
   const R = RAUM[r], b = BODEN[R.f];
   rr(c, R.sw - 3.5, b - 64, 7, 9, 1.5, '#fbf5e8'); rr(c, R.sw - 1.5, b - 62, 3, 5, 1, S.lampe[r].v ? '#e0a040' : '#c4b8a2');
-  if (S.hat['melder_' + r]) { const x = R.f === 0 && r === 'schlaf' || r === 'wohn' ? R.x0 + 9 : R.x1 - 9, hell = S.t - S.beweg[r] < .6; rr(c, x - 5, b - 165, 10, 8, 3, '#f7f2e6'); kreis(c, x, b - 159, 2.2, hell ? '#e4572e' : '#6c6a66'); }
+  if (S.hat['melder_' + r]) { const o = deckeY(r) + 5, x = R.f === 0 && r === 'schlaf' || r === 'wohn' || r === 'keller' ? R.x0 + 9 : R.x1 - 9, hell = S.t - S.beweg[r] < .6; rr(c, x - 5, o, 10, 8, 3, '#f7f2e6'); kreis(c, x, o + 6, 2.2, hell ? '#e4572e' : '#6c6a66'); }
 }
 function raumWand(c, r, farbe, unten) {
   const R = RAUM[r], b = BODEN[R.f], w = R.x1 - R.x0; const g = c.createLinearGradient(0, b - 170, 0, b); g.addColorStop(0, farbe); g.addColorStop(1, unten); c.fillStyle = g; c.fillRect(R.x0, b - 170, w, 170);
@@ -62,6 +69,8 @@ function moebelSchlaf(c, T) {
   // Bett
   schatten(c, 98, b - 1, 42); rr(c, 58, b - 46, 6, 44, 3, '#7e5236'); rr(c, 60, b - 20, 78, 13, 3, '#9a6744'); rr(c, 62, b - 29, 75, 12, 4, '#f3ead9'); rr(c, 66, b - 35, 20, 9, 4, '#fffaf0'); c.fillStyle = '#7e5236'; c.fillRect(62, b - 8, 4, 7); c.fillRect(132, b - 8, 4, 7);
   if (!schlaeft()) decke(c, false);
+  // Wäschekorb
+  const kf = S.H.korb / 100; if (kf > .04) { for (let i = 0; i < 1 + kf * 5; i++) kreis(c, 141 + i % 3 * 2.6, b - 16 - Math.floor(i / 3) * 4, 3.4, ['#b8573a', '#e9dcc4', '#54788a', '#d9a441'][i % 4]); } c.beginPath(); c.moveTo(136.5, b - 16); c.lineTo(150.5, b - 16); c.lineTo(149, b - 3); c.lineTo(138, b - 3); c.closePath(); c.fillStyle = '#d9b98a'; c.fill();
   // Schreibtisch
   schatten(c, 170, b - 1, 24); rr(c, 150, b - 38, 48, 4, 1.5, '#8a5a3a'); c.fillStyle = '#6f472e'; c.fillRect(153, b - 34, 3, 32); c.fillRect(192, b - 34, 3, 32); rr(c, 180, b - 52, 3, 14, 1, '#44484c'); 
   const an = aktId() === 'arbeiten'; rr(c, 178, b - 66, 4, 24, 1.5, '#2e3236'); if (an) { c.fillStyle = 'rgba(170,215,230,.75)'; c.fillRect(176.6, b - 64, 1.6, 20); } rr(c, 187, b - 45, 7, 7, 1.5, '#b8573a');
@@ -100,8 +109,11 @@ function moebelWohn(c, T) {
   if (aktId() === 'tv') { c.fillStyle = ['#a6d3e6', '#e6c5a6', '#b7a6e6'][Math.floor(S.t / 2) % 3]; c.fillRect(46.4, b - 61, 1.8, 32); }
   // Sofa
   schatten(c, 122, b - 1, 40); rr(c, 90, b - 48, 62, 32, 8, '#c79a4b'); rr(c, 86, b - 26, 70, 16, 5, '#d8ad5c'); rr(c, 82, b - 36, 11, 29, 5, '#bd8f42'); rr(c, 149, b - 36, 11, 29, 5, '#bd8f42'); rr(c, 96, b - 42, 15, 15, 4, '#7f9a78'); c.fillStyle = '#6f472e'; c.fillRect(88, b - 7, 4, 5); c.fillRect(150, b - 7, 4, 5);
-  // Gitarre
-  if (aktId() !== 'gitarre') gitarre(c, 173, b - 14, -.12);
+  // Haustür, Gitarre an der Wand
+  rr(c, 158, b - 88, 27, 85, 2, '#7e5236'); rr(c, 160.500, b - 85.500, 22, 82, 1.5, '#7f9a78'); rr(c, 164, b - 80, 15, 24, 2, '#cfe0df'); rr(c, 164, b - 48, 15, 34, 1.5, '#728c6c'); kreis(c, 164, b - 43, 1.6, '#f0dcb0');
+  if (aktId() !== 'gitarre') gitarre(c, 38, b - 96, -.1);
+  if (S.hat.laut) { rr(c, 22, b - 33, 9, 10, 3, '#4b5156'); kreis(c, 26.500, b - 28, 2.6, '#8fb9cc'); }
+  if (S.hat.keller) { rr(c, 202, b - 4, 28, 4, 1, '#6f472e'); c.fillStyle = '#d9b98a'; c.fillRect(213, b - 3, 6, 1.4); }
   // Treppe
   const n = 9; for (let i = 0; i < n; i++) { const x = TREPPE.u + 4 + i * 5, y = b - 4 - i * 19.4; c.fillStyle = '#7e5236'; c.fillRect(x, y - 3, 13, 3); c.fillStyle = 'rgba(90,55,35,.28)'; c.fillRect(x + 1, y, 11, i ? 16 : 3); }
   linie(c, [[186, b - 34], [229, b - 170]], 2, '#6f472e');
@@ -120,10 +132,38 @@ function moebelKueche(c, T) {
   const K = S.kaffee; rr(c, 366, b - 66, 20, 24, 3, S.hat.kaffee ? '#34393d' : '#8d6f58'); rr(c, 368, b - 56, 12, 12, 1, '#1f2224'); kreis(c, 383, b - 61, 1.6, K.st === 'laeuft' ? '#e4a13a' : K.st === 'fertig' ? '#7fc07a' : '#777'); if (K.st !== 'leer' || id === 'kaffeekochen') tasse(c, 374, b - 49, S.t - K.t < 90, .8);
   // Kühlschrank
   rr(c, 396, b - 96, 27, 93, 4, '#c96a48'); c.fillStyle = 'rgba(80,30,15,.4)'; c.fillRect(396, b - 62, 27, 1.2); rr(c, 399, b - 84, 2, 14, 1, '#f3e3c9'); rr(c, 399, b - 56, 2, 18, 1, '#f3e3c9'); rr(c, 409, b - 88, 8, 9, .5, '#f6e9a9');
+  if (S.hat.sm) { rr(c, 343, b - 36, 23, 31, 2, '#c9cdca'); rr(c, 346, b - 33, 17, 3, 1, '#7f8583'); kreis(c, 363, b - 25, 1.3, { offen: '#8a8f8d', laeuft: '#e4a13a', fertig: '#7fc07a' }[S.H.sm.st]); }
+  // Geschirrstapel
+  const gs = Math.ceil(S.H.geschirr / 14); for (let i = 0; i < gs; i++) rr(c, 319 + i % 2, b - 45 - i * 2.6, 13, 2, 1, i % 3 ? '#fffaf0' : '#8fb9cc'); if (S.H.geschirr > 45) tasse(c, 326, b - 52 - gs * 2.6, false, .8);
   // Regal
   rr(c, 362, b - 104, 28, 3, 1, '#8a5a3a'); rr(c, 365, b - 113, 5, 9, 1, '#b8573a'); rr(c, 372, b - 111, 5, 7, 1, '#fff5e0'); rr(c, 379, b - 114, 6, 10, 1, '#54788a');
 }
 function tasse(c, x, y, heiss, s = 1) { c.save(); c.translate(x, y); c.scale(s, s); rr(c, -4, 0, 8, 7, 2, '#fffaf0'); c.beginPath(); c.arc(4.5, 3, 2.3, 0, 7); c.lineWidth = 1.2; c.strokeStyle = '#fffaf0'; c.stroke(); c.fillStyle = '#5b3a26'; c.fillRect(-3, .4, 6, 1.4); if (heiss) for (let i = 0; i < 2; i++) kreis(c, -1 + i * 3, -3 - (S.t * 5 + i * 4) % 9, 1.3, 'rgba(255,255,255,.55)'); c.restore(); }
+
+function moebelKeller(c) {
+  const b = 514, y = 414; c.fillStyle = '#a89c90'; c.fillRect(16, y, 408, 100); c.strokeStyle = 'rgba(80,66,56,.28)'; c.lineWidth = .8; for (let i = 0; i < 7; i++) { const yy = y + 10 + i * 13; c.beginPath(); c.moveTo(16, yy); c.lineTo(424, yy); c.stroke(); for (let x = 16 + (i % 2) * 14; x < 424; x += 28) { c.beginPath(); c.moveTo(x, yy); c.lineTo(x, yy + 13); c.stroke(); } }
+  c.fillStyle = '#85796e'; c.fillRect(16, b - 4, 408, 6);
+  // Heizkessel, Regal links
+  rr(c, 26, b - 74, 30, 70, 5, '#c96a48'); rr(c, 31, b - 66, 20, 10, 2, '#f1e4cf'); linie(c, [[36, b - 74], [36, y + 2]], 4, '#8b8f90'); linie(c, [[46, b - 74], [46, y + 8], [120, y + 8]], 3, '#b5763f');
+  rr(c, 74, b - 72, 74, 3, 1, '#7e5236'); rr(c, 74, b - 40, 74, 3, 1, '#7e5236'); c.fillStyle = '#7e5236'; c.fillRect(74, b - 72, 3, 68); c.fillRect(145, b - 72, 3, 68); rr(c, 80, b - 56, 22, 16, 1, '#c79a6a'); rr(c, 106, b - 52, 18, 12, 1, '#b88a5a'); rr(c, 128, b - 58, 7, 18, 2, '#7f9a78'); rr(c, 137, b - 55, 6, 15, 2, '#54788a'); rr(c, 82, b - 84, 8, 12, 2, '#b8573a'); rr(c, 94, b - 82, 8, 10, 2, '#d9a441'); rr(c, 84, b - 22, 30, 18, 2, '#54788a'); rr(c, 118, b - 18, 24, 14, 2, '#b88a5a');
+  // Falttisch
+  rr(c, 226, b - 34, 52, 4, 1.5, '#a5714a'); c.fillStyle = '#7e5236'; c.fillRect(230, b - 30, 3, 26); c.fillRect(271, b - 30, 3, 26); if (aktId() === 'falten') for (let i = 0; i < 4; i++) rr(c, 256, b - 38 - i * 4, 17, 3.6, 1.5, ['#b8573a', '#e9dcc4', '#54788a', '#d9a441'][i]);
+  // Maschinen
+  [['wm', 304], ['tr', 340]].forEach(([g, x]) => { const G = S.H[g], an = G.st === 'laeuft', z = an && g === 'wm' && S.t - G.t > 75 ? Math.sin(S.t * 40) * 1.2 : 0; rr(c, x + z, b - 44, 32, 40, 3, S.hat[g] ? '#f1ece2' : '#d9d0c1'); rr(c, x + 3 + z, b - 41, 26, 6, 1.5, '#b7b2a8'); kreis(c, x + 25 + z, b - 38, 1.6, an ? '#e4a13a' : G.st === 'fertig' ? '#7fc07a' : G.st === 'voll' ? '#8fb9cc' : '#777'); kreis(c, x + 16 + z, b - 20, 11, '#8b8f90'); kreis(c, x + 16 + z, b - 20, 8.5, g === 'wm' && an ? '#8fb9cc' : '#3d4448'); if (G.st !== 'leer') for (let i = 0; i < 3; i++) { const a = (an ? S.t * 7 : 1) + i * 2.1; kreis(c, x + 16 + z + Math.cos(a) * 4, b - 19 + Math.sin(a) * 4, 3, ['#b8573a', '#e9dcc4', '#d9a441'][i]); } });
+  linie(c, [[384, y + 26], [420, y + 26]], 1, '#e9dcc4'); rr(c, 388, y + 26, 9, 14, 1, '#b8573a'); rr(c, 401, y + 26, 7, 10, 1, '#e9dcc4'); rr(c, 411, y + 26, 5, 12, 2, '#54788a'); rr(c, 386, b - 26, 30, 22, 3, '#7f9a78');
+  // Kellertreppe
+  for (let i = 0; i < 7; i++) { const x = TREPPE.u + 4 + i * 6, yy = b - 4 - i * 14.5; c.fillStyle = '#7e5236'; c.fillRect(x, yy - 3, 13, 3); } linie(c, [[186, b - 30], [228, y + 4]], 2, '#6f472e');
+}
+function staub(c) { // Flusen
+  const n = Math.floor(Math.max(0, S.H.staub - 12) / 4); c.fillStyle = 'rgba(95,85,78,.55)'; for (let i = 0; i < n; i++) { const f = i % 2, x = 24 + (i * 83.7) % 390; if (x > 246 && x < 262) continue; c.beginPath(); c.ellipse(x, BODEN[f] - 5.5, 3 + i % 3, 1.8 + i % 2 * .6, 0, 0, 7); c.fill(); }
+}
+function roboter(c) {
+  if (!S.hat.robo) return; const R = S.H.robo, faehrt = R.st === 'laeuft', o = faehrt ? roboOrt() : null;
+  [1, 0].forEach(f => { let x = f ? 64 : 146, dir = 1; if (f === 0) x = 52; if (o && o.f === f) { x = o.x; dir = o.dir; } if (R.st === 'klemmt' && f) x = R.x || 120; const y = BODEN[f] - 4; rr(c, x - 9, y - 6, 18, 6, 3, '#33383c'); rr(c, x - 4, y - 8, 8, 3, 1.5, '#5c6469'); kreis(c, x + dir * 6, y - 3.500, 1.2, R.st === 'klemmt' && f ? '#e4572e' : '#7fc07a'); if (R.st === 'klemmt' && f) linie(c, [[x + 8, y - 2], [x + 14, y - 5], [x + 17, y - 1]], 3, '#d9a441'); });
+}
+function tonnen(c) {
+  let i = 0; Object.keys(TONNEN).forEach(a => { const o = S.H.tonne[a]; if (!o.draus) return; const x = 436 + (i % 2) * 17, y = 410 - Math.floor(i / 2) * 4; i++; rr(c, x, y - 22, 14, 21, 2, '#4a4f53'); rr(c, x - 1, y - 25, 16, 4, 1.5, TONNEN[a][1]); kreis(c, x + 3, y - 1, 2, '#222'); kreis(c, x + 11, y - 1, 2, '#222'); });
+}
 
 /* ---------- Figur ---------- */
 function figur(c, x, y, o) { // y = Boden
@@ -160,59 +200,59 @@ function figur(c, x, y, o) { // y = Boden
   else if (o.act === 'arbeiten') arm([6, s + 12], [15, s + 11 - Math.sin(S.t * 9)], sh);
   else if (o.act === 'essen' || o.act === 'kaffeetrinken') { const k = Math.sin(S.t * 2.2) > .2; arm([6, s + 11], k ? [8, s - 2] : [12, s + 11], sh); }
   else if (['zaehne', 'rasieren', 'haare'].includes(o.act)) { arm([7, s + 7], [8, s - 5 + Math.sin(S.t * 12) * 1.5], sh); }
-  else if (['kochen', 'fruehstueck', 'kaffeekochen'].includes(o.act)) arm([6, s + 10], [12 + Math.sin(S.t * 6) * 2, s + 11], sh);
+  else if (['kochen', 'fruehstueck', 'kaffeekochen', 'spuelen', 'einraeumen', 'ausraeumen', 'waschladen', 'umladen', 'falten', 'schauen', 'befreien'].includes(o.act)) arm([6, s + 10], [12 + Math.sin(S.t * 6) * 2, s + 11], sh);
   else if (o.act === 'pflanzen') { arm([6, s + 10], [11, s + 9], sh); rr(c, 9, s + 4, 9, 7, 2, '#54788a'); linie(c, [[17, s + 6], [22, s + 2]], 2, '#54788a'); }
-  else if (o.act === 'aufraeumen') { arm([6, s + 11], [11 + Math.sin(S.t * 5) * 3, s + 14], sh); linie(c, [[11 + Math.sin(S.t * 5) * 3, s + 6], [14 + Math.sin(S.t * 5) * 6, -3]], 1.8, '#a5714a'); rr(c, 9 + Math.sin(S.t * 5) * 6, -5, 11, 4, 1, '#d8ad5c'); }
+  else if (o.act === 'aufraeumen' || o.act === 'saugen') { arm([6, s + 11], [11 + Math.sin(S.t * 5) * 3, s + 14], sh); linie(c, [[11 + Math.sin(S.t * 5) * 3, s + 6], [14 + Math.sin(S.t * 5) * 6, -3]], 1.8, '#a5714a'); rr(c, 9 + Math.sin(S.t * 5) * 6, -5, 11, 4, 1, '#d8ad5c'); }
   else if (o.act === 'sport') { const k = Math.sin(S.t * 6); arm([8, s + 8], [9, s + 4 - k * 11], sh); rr(c, 3, s + 1 - k * 11, 13, 3, 1, '#44484c'); rr(c, 1.5, s - 2 - k * 11, 4, 9, 1.5, '#2e3236'); rr(c, 13.5, s - 2 - k * 11, 4, 9, 1.5, '#2e3236'); }
   else if (!sitzt) arm([3 + ph * 5, s + 12], [4 + ph * 9, s + 20], sh); else arm([5, s + 12], [10, s + 17], sh);
   c.restore();
   if (f.b.hygiene < 22 && !o.liegt) { c.strokeStyle = 'rgba(120,140,60,.8)'; c.lineWidth = 1.4; for (let i = -1; i < 2; i++) { const xx = x + i * 9, yy = y - 68 - (S.t * 3 + i) % 5; c.beginPath(); c.moveTo(xx, yy); c.quadraticCurveTo(xx + 3, yy - 3, xx, yy - 6); c.quadraticCurveTo(xx - 3, yy - 9, xx, yy - 12); c.stroke(); } }
 }
 function zeichneFigur(c) {
-  const f = S.f, id = aktId(), A = id && AKT[id]; let x = f.x, y = BODEN[f.fl], dir = f.dir;
-  if (f.tr != null) { x = TREPPE.u + 6 + (TREPPE.o - TREPPE.u - 6) * f.tr; y = 406 - 180 * f.tr; }
+  if (draussen()) return; const f = S.f, id = aktId(), A = id && AKT[id], o = figOrt(), x = o.x, y = o.y; let dir = f.dir;
   if (id === 'schlafen') { c.save(); c.translate(77, y - 31); c.rotate(-Math.PI / 2); c.translate(0, 57); figur(c, 0, 0, { dir: 1, pose: 'steht', liegt: 1, outfit: 'schlaf', augenZu: 1 }); c.restore(); return; }
   if (A) dir = ({ arbeiten: 1, tv: -1, klo: -1, zaehne: 1, kochen: 1, umziehen: -1, dusche: 1, essen: 1, kaffeetrinken: 1, pflanzen: 1 })[id] || 1;
   const pose = A && A.pose === 'sitzt' ? 'sitzt' : 'steht', hoehe = { klo: 25, lesen: 27, tv: 27, gitarre: 27, arbeiten: 22, essen: 21, kaffeetrinken: 21 }[id];
   if (id === 'arbeiten') { rr(c, x - 9, y - 21, 17, 4, 2, '#b8573a'); rr(c, x - 11, y - 42, 4, 24, 2, '#b8573a'); c.fillStyle = '#5a4a42'; c.fillRect(x - 1, y - 17, 2.5, 13); rr(c, x - 8, y - 5, 16, 3, 1.5, '#5a4a42'); }
   figur(c, x, y - 2, { dir, pose, hoehe, geht: f.plan[0] && f.plan[0].k === 'geh' ? S.t : 0, outfit: id === 'dusche' ? 'tuch' : f.outfit, act: id || (f.plan[0] && f.plan[0].k === 'kurbel' ? 'kochen' : ''), wedel: f.wedel });
 }
-const BLASE = { klo: '🚽', schlafen: '💤', dusche: '🚿', lesen: '📖', tv: '📺', gitarre: '🎵', sport: '💪', arbeiten: '💻', kochen: '🍲', essen: '🍽️', kaffeetrinken: '☕', haare: '✂️', rasieren: '🪒', aufraeumen: '🧹', pflanzen: '💧' };
+const BLASE = { klo: '🚽', schlafen: '💤', dusche: '🚿', lesen: '📖', tv: '📺', gitarre: '🎵', sport: '💪', arbeiten: '💻', kochen: '🍲', essen: '🍽️', kaffeetrinken: '☕', haare: '✂️', rasieren: '🪒', aufraeumen: '🧹', pflanzen: '💧', waschladen: '🧺', umladen: '🧺', falten: '👕', schauen: '👀', spuelen: '🧽', einraeumen: '🍽️', ausraeumen: '🍽️', saugen: '🧹', befreien: '🧦' };
 function blase(c) {
-  const f = S.f, s = f.plan[0]; let e = '';
+  if (draussen()) return; const f = S.f, s = f.plan[0]; let e = '';
   if (f.wedel) e = '❗'; else if (s && s.k === 'schalt') e = '💡'; else if (s && s.k === 'kurbel') e = '🪟'; else if (f.b.blase < 18 && aktId() !== 'klo') e = '🚽'; else if (f.b.satt < 15) e = '🍔'; else e = BLASE[aktId()] || '';
-  if (!e) return; let x = f.x, y = BODEN[f.fl] - 84; if (f.tr != null) { x = 206; y = 406 - 180 * f.tr - 84; } if (aktId() === 'schlafen') { x = 92; y = 168; }
+  if (!e) return; let { x, y } = figOrt(); y -= 84; if (aktId() === 'schlafen') { x = 92; y = 168; }
   x += 15; rr(c, x - 9, y - 9, 19, 18, 8, 'rgba(255,250,238,.95)'); c.beginPath(); c.moveTo(x - 7, y + 6); c.lineTo(x - 11, y + 12); c.lineTo(x - 1, y + 8); c.fillStyle = 'rgba(255,250,238,.95)'; c.fill(); c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3a2a25'; c.fillText(e, x + .5, y + .8);
 }
 
 /* ---------- Licht ---------- */
 function lichtSchicht() {
   lx.setTransform(1, 0, 0, 1, 0, 0); lx.clearRect(0, 0, lay.width, lay.height); lx.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * cv._ox, DPR * cv._oy);
-  RAEUME.forEach(r => {
-    const R = RAUM[r], y = BODEN[R.f] - 170, w = R.x1 - R.x0, d = 1 - tagImRaum(r), v = S.lampe[r].v; lx.save(); lx.beginPath(); lx.rect(R.x0, y, w, 176); lx.clip();
-    lx.globalCompositeOperation = 'source-over'; lx.fillStyle = 'rgba(17,20,46,' + (.8 * d) + ')'; lx.fillRect(R.x0, y, w, 176);
-    lx.globalCompositeOperation = 'destination-out'; const loch = (x, yy, rad, a) => { const g = lx.createRadialGradient(x, yy, 2, x, yy, rad); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(.55, 'rgba(0,0,0,' + a * .82 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); lx.fillStyle = g; lx.fillRect(R.x0, y, w, 176); };
+  sicht().forEach(r => {
+    const R = RAUM[r], y = deckeY(r), H = raumH(r) + 6, w = R.x1 - R.x0, d = 1 - tagImRaum(r), v = lampeV(r); lx.save(); lx.beginPath(); lx.rect(R.x0, y, w, H); lx.clip();
+    lx.globalCompositeOperation = 'source-over'; lx.fillStyle = 'rgba(17,20,46,' + (.8 * d) + ')'; lx.fillRect(R.x0, y, w, H);
+    lx.globalCompositeOperation = 'destination-out'; const loch = (x, yy, rad, a) => { const g = lx.createRadialGradient(x, yy, 2, x, yy, rad); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(.55, 'rgba(0,0,0,' + a * .82 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); lx.fillStyle = g; lx.fillRect(R.x0, y, w, H); };
     if (v) loch(R.lampe, y + 40, v >= 100 ? 290 : v >= 40 ? 215 : 135, v >= 100 ? 1 : v >= 40 ? .85 : .6);
     if (r === 'wohn' && aktId() === 'tv') loch(52, y + 124, 110, .55); if (r === 'schlaf' && aktId() === 'arbeiten') loch(174, y + 116, 60, .5);
     lx.restore();
   });
   [['schlaf', 'bad'], ['wohn', 'kueche']].forEach(([a, b], i) => { const d = 1 - Math.max(helligkeit(a), helligkeit(b)) * .9; lx.fillStyle = 'rgba(17,20,46,' + .8 * d + ')'; lx.fillRect(250, BODEN[i] - 86, 8, 88); });
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(lay, 0, 0); cx.restore();
-  RAEUME.forEach(r => {
-    const R = RAUM[r], y = BODEN[R.f] - 170, v = S.lampe[r].v; if (!v) return; const d = 1 - tagImRaum(r) * .8, k = v >= 100 ? 1 : v >= 40 ? .7 : .45;
-    cx.save(); cx.beginPath(); cx.rect(R.x0, y, R.x1 - R.x0, 172); cx.clip(); const g = cx.createRadialGradient(R.lampe, y + 34, 2, R.lampe, y + 40, 150 * k + 30); g.addColorStop(0, 'rgba(255,214,130,' + .5 * k * d + ')'); g.addColorStop(.25, 'rgba(255,190,100,' + .2 * k * d + ')'); g.addColorStop(1, 'rgba(255,170,80,0)'); cx.fillStyle = g; cx.fillRect(R.x0, y, R.x1 - R.x0, 172); cx.restore();
+  sicht().forEach(r => {
+    const R = RAUM[r], y = deckeY(r), v = lampeV(r); if (!v) return; const d = 1 - tagImRaum(r) * .8, k = v >= 100 ? 1 : v >= 40 ? .7 : .45;
+    cx.save(); cx.beginPath(); cx.rect(R.x0, y, R.x1 - R.x0, raumH(r) + 2); cx.clip(); const g = cx.createRadialGradient(R.lampe, y + 34, 2, R.lampe, y + 40, 150 * k + 30); g.addColorStop(0, 'rgba(255,214,130,' + .5 * k * d + ')'); g.addColorStop(.25, 'rgba(255,190,100,' + .2 * k * d + ')'); g.addColorStop(1, 'rgba(255,170,80,0)'); cx.fillStyle = g; cx.fillRect(R.x0, y, R.x1 - R.x0, raumH(r) + 2); cx.restore();
   });
 }
 function zeichne() {
+  if (cv._h !== WELT.h) bildGroesse();
   if (!cv.width) return; const T = tageslicht(), c = cx; c.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * cv._ox, DPR * cv._oy);
   const w0 = -cv._ox / SC, w1 = WELT.w + cv._ox / SC, y0 = -cv._oy / SC; himmel(c, T, w0, w1, y0);
   // Haus
   c.fillStyle = 'rgba(20,15,10,.25)'; c.beginPath(); c.ellipse(220, 414, 224, 7, 0, 0, 7); c.fill();
   rr(c, 336, 14, 20, 34, 2, '#7c4a38'); rr(c, 333, 11, 26, 6, 2, '#5d463a');
   c.beginPath(); c.moveTo(0, 52); c.lineTo(34, 24); c.lineTo(406, 24); c.lineTo(440, 52); c.closePath(); c.fillStyle = mix('#54302a', '#8d4a36', T); c.fill(); c.fillStyle = 'rgba(0,0,0,.14)'; for (let i = 0; i < 3; i++) c.fillRect(30 - i * 11 + 4, 31 + i * 7, 372 + i * 22, 1.3);
-  rr(c, 8, 48, 424, 364, 4, mix('#4a3c36', '#6d5549', T)); 
-  moebelSchlaf(c, T); moebelBad(c, T); moebelWohn(c, T); moebelKueche(c, T); RAEUME.forEach(r => { lampe(c, r); schalterUndMelder(c, r); });
+  rr(c, 8, 48, 424, S.hat.keller ? 474 : 364, 4, mix('#4a3c36', '#6d5549', T)); 
+  moebelSchlaf(c, T); moebelBad(c, T); moebelWohn(c, T); moebelKueche(c, T); if (S.hat.keller) moebelKeller(c); staub(c); sicht().forEach(r => { lampe(c, r); schalterUndMelder(c, r); });
   [0, 1].forEach(f => { const b = BODEN[f]; c.fillStyle = f ? '#e4c39e' : '#cbbf9f'; c.fillRect(250, b - 86, 8, 82); c.fillStyle = f ? '#c08a62' : '#a5714a'; c.fillRect(250, b - 4, 8, 6); c.fillStyle = '#8a5a3a'; c.fillRect(248, b - 89, 12, 3); });
-  zeichneFigur(c); if (schlaeft()) decke(c, true); duschglas(c);
+  roboter(c); tonnen(c); zeichneFigur(c); if (schlaeft()) decke(c, true); duschglas(c);
   lichtSchicht(); blase(c);
 }
