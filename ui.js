@@ -1,0 +1,197 @@
+'use strict';
+/* SmartHome 4.0 – Oberfläche */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const zahl = n => Math.floor(n).toLocaleString('de-DE');
+const std = m => Math.floor(m / 60) + ' h ' + String(Math.round(m % 60)).padStart(2, '0');
+let tempo = 1, offen = null, blatt = null, ed = null, letzte = 0, bereit = false;
+const wartend = [];
+
+function setTempo(t) { tempo = t; document.querySelectorAll('#tempo button').forEach(b => b.classList.toggle('an', +b.dataset.t === t)); }
+function toast(txt, art) { const d = document.createElement('div'); d.className = 'toast ' + (art || ''); d.textContent = txt; $('#toasts').append(d); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => d.remove(), art === 'fehler' ? 4200 : 2600); }
+
+/* ---------- Hauptansicht ---------- */
+const BED = [['energie', 'Energie'], ['satt', 'Satt'], ['blase', 'Blase'], ['hygiene', 'Hygiene'], ['laune', 'Laune']];
+function status() {
+  const s = S.f.plan[0]; if (!s) return 'überlegt'; if (S.f.wedel) return 'fuchtelt im Dunkeln';
+  if (s.k === 'akt') return AKT[s.id].text; if (s.k === 'schalt') return 'drückt den Lichtschalter'; if (s.k === 'kurbel') return 'kurbelt am Rollo'; if (s.k === 'tasse') return 'wartet auf den Kaffee'; if (s.k === 'licht') return 'wartet kurz auf Licht';
+  if (s.k === 'geh') { const n = S.f.plan.find(x => x.k === 'akt' || x.k === 'schalt' || x.k === 'kurbel'); if (n) return n.k === 'schalt' ? 'läuft zum Lichtschalter' : n.k === 'kurbel' ? 'läuft zum Rollo' : 'ist unterwegs'; }
+  return 'ist unterwegs';
+}
+function hud() {
+  $('#uhr').textContent = uhr(S.t); $('#tag').textContent = TAGE[wochentag()] + ' · Tag ' + tagNr();
+  $('#punkte').textContent = zahl(S.punkte); $('#name').textContent = S.f.name; $('#status').textContent = status();
+  BED.forEach(([k]) => { const v = S.f.b[k], e = $('#b_' + k); e.style.width = v + '%'; e.className = v < 20 ? 'rot' : v < 45 ? 'gelb' : ''; });
+  $('#z_hand').textContent = S.tag.hand; $('#z_spar').textContent = S.tag.gespart; $('#z_frei').textContent = std(S.tag.frei);
+  const z = ZIELE.find(z => !S.ziele[z[0]]); $('#ziel').textContent = z ? z[1] : 'Alle Ziele geschafft'; $('#zielP').textContent = z ? '+' + z[2] : '';
+  const l = S.log[0]; $('#ticker').innerHTML = l ? '<b>' + uhr(l.t) + '</b> ' + esc(l.x) : 'Noch nichts passiert';
+  $('#shopPunkt').hidden = !SHOP.some(i => !shopVoll(i) && preis(i) <= S.punkte);
+}
+
+/* ---------- Blätter (Tabs) ---------- */
+function auf(name) { offen = name; ed = null; document.querySelectorAll('nav button').forEach(b => b.classList.toggle('an', b.dataset.s === (name || 'haus'))); $('#blatt').hidden = !name; $('#blatt').classList.toggle('editor', false); if (name) { male(); $('#inhalt').scrollTop = 0; } }
+function titel(t, zurueck) { $('#btitel').textContent = t; $('#bzurueck').hidden = !zurueck; $('#bzurueck').onclick = zurueck || null; }
+function male() { ({ regeln: maleRegeln, geraete: maleShop, figur: maleFigur, mehr: maleMehr, protokoll: maleProtokoll, album: maleAlbum, ziele: maleZiele, verlauf: maleVerlauf, verwaltung: maleVerwaltung, hilfe: maleHilfe }[offen] || (() => { }))(); }
+
+function maleRegeln() {
+  if (ed) return maleEditor(); titel('Regeln');
+  const n = S.regeln.length, p = anzahl('platz');
+  $('#inhalt').innerHTML = `<p class="grau">${n} von ${p} Regelplätzen belegt</p>` + (n ? '' : `<div class="karte tipp"><b>So geht’s los</b><p>Im Bad hängen schon eine smarte Lampe und ein Bewegungsmelder. Bau zuerst: <b>Wenn</b> Bewegung im Bad, <b>dann</b> Lampe Bad 100 %.</p><p>Und wer macht das Licht wieder aus? Dafür hast du den zweiten Platz.</p></div>`) +
+    S.regeln.map(R => { const e = undErgebnis(R); return `<div class="karte regel ${R.an ? '' : 'aus'}"><div class="zeile"><b>${esc(regelName(R))}</b><label class="schalter"><input type="checkbox" data-an="${R.id}" ${R.an ? 'checked' : ''} aria-label="Regel aktiv"><i></i></label></div>
+      <p><span class="chip w">WENN</span> ${esc(wennText(R.wenn))}</p>${R.und.map((b, i) => `<p><span class="chip u">${i ? b.op : 'UND'}</span> ${esc(undText(b))} <em class="${bedWahr(b) ? 'ja' : 'nein'}">${bedWahr(b) ? 'gerade erfüllt' : 'gerade nicht erfüllt'}</em></p>`).join('')}
+      <p><span class="chip d">DANN</span> ${esc(R.dann.map(dannText).join(', '))}</p><div class="zeile"><span class="grau">${R.n || 0}× ausgeführt</span><button class="klein" data-ed="${R.id}">Bearbeiten</button></div></div>`; }).join('') +
+    `<button class="haupt" id="rneu" ${n >= p ? 'disabled' : ''}>${n >= p ? 'Kein Regelplatz frei' : 'Neue Regel'}</button>${n >= p ? '<button class="neben" id="rshop">Regelplatz im Shop kaufen</button>' : ''}<button class="neben" id="rprot">Protokoll öffnen</button>`;
+  $('#rneu').onclick = () => { ed = { id: 0, name: '', an: true, wenn: std0(WENN), und: [], dann: [std0(DANN)] }; male(); $('#inhalt').scrollTop = 0; };
+  if ($('#rshop')) $('#rshop').onclick = () => auf('geraete'); $('#rprot').onclick = () => auf('protokoll');
+  document.querySelectorAll('[data-an]').forEach(e => e.onchange = () => { S.regeln.find(R => R.id == e.dataset.an).an = e.checked; speichern(); male(); });
+  document.querySelectorAll('[data-ed]').forEach(e => e.onclick = () => { ed = JSON.parse(JSON.stringify(S.regeln.find(R => R.id == e.dataset.ed))); male(); $('#inhalt').scrollTop = 0; });
+}
+function std0(M, typ, raumWunsch) { // Baustein mit Startwerten
+  typ = typ || Object.keys(M).find(k => verfuegbar(M[k])); const d = M[typ], o = { typ };
+  if (d.raum) { const l = raeumeMit(d.raum); o.r = l.includes(raumWunsch) ? raumWunsch : l[0]; }
+  if (d.min) o.m = 15; if (d.zeit) o.t = 420; if (d.von) { o.a = 1320; o.b = 360; } if (d.dimm) o.v = 100; if (d.rz) o.z = 0; return o;
+}
+const opt = (l, v) => l.map(([k, n, x]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''} ${x ? 'disabled' : ''}>${esc(n)}</option>`).join('');
+function felder(M, o, pf) {
+  const d = M[o.typ]; const f = (k, l) => `<select data-p="${pf}.${k}" aria-label="Auswahl">${opt(l, o[k])}</select>`, zt = (k) => `<input type="time" data-p="${pf}.${k}" value="${uhr(o[k])}" aria-label="Uhrzeit">`;
+  return `<select data-p="${pf}.typ" aria-label="Baustein">${opt(Object.keys(M).map(k => [k, M[k].name + (verfuegbar(M[k]) ? '' : ' 🔒'), !verfuegbar(M[k])]), o.typ)}</select><div class="paar">` +
+    (d.raum ? f('r', raeumeMit(d.raum).map(r => [r, RAUM[r].name])) : '') + (d.min ? f('m', RUHE.map(x => [x, x + ' Min'])) : '') + (d.zeit ? zt('t') : '') + (d.von ? zt('a') + '<span>bis</span>' + zt('b') : '') + (d.dimm ? f('v', DIMM) : '') + (d.rz ? f('z', [[0, 'hoch'], [.5, 'halb'], [1, 'runter']]) : '') + '</div>';
+}
+function maleEditor() {
+  titel(ed.id ? 'Regel bearbeiten' : 'Neue Regel', () => { ed = null; male(); }); const maxB = anzahl('bed');
+  const undMoeglich = Object.values(UND).some(verfuegbar);
+  $('#inhalt').innerHTML = `<p class="grau">Das Spiel pausiert, solange du baust.</p><div class="karte bau w"><h3>WENN</h3>${felder(WENN, ed.wenn, 'wenn')}</div>
+    ${ed.und.map((b, i) => `<div class="karte bau u"><div class="zeile"><h3>${i ? '' : 'UND'}</h3>${i ? `<div class="wahl"><button data-op="${i}" data-w="UND" class="${b.op !== 'ODER' ? 'an' : ''}">UND</button><button data-op="${i}" data-w="ODER" class="${b.op === 'ODER' ? 'an' : ''}" ${S.hat.oder ? '' : 'disabled'}>ODER${S.hat.oder ? '' : ' 🔒'}</button></div>` : ''}<button class="weg" data-weg="${i}" aria-label="Bedingung entfernen">✕</button></div>
+      <button class="nicht ${b.nicht ? 'an' : ''}" data-nicht="${i}" ${S.hat.nicht ? '' : 'disabled'}>NICHT${S.hat.nicht ? '' : ' 🔒'}</button>${felder(UND, b, 'und.' + i)}</div>`).join('')}
+    <button class="neben" id="undneu" ${ed.und.length >= maxB || !undMoeglich ? 'disabled' : ''}>${ed.und.length >= maxB ? 'Keine weitere Bedingung frei' : 'Bedingung hinzufügen'}</button>
+    ${ed.und.length > 2 ? '<p class="grau">Bedingungen werden von oben nach unten verrechnet.</p>' : ''}
+    ${ed.dann.map((a, i) => `<div class="karte bau d"><div class="zeile"><h3>${i ? 'UND DANN' : 'DANN'}</h3>${ed.dann.length > 1 ? `<button class="weg" data-dweg="${i}" aria-label="Aktion entfernen">✕</button>` : ''}</div>${felder(DANN, a, 'dann.' + i)}</div>`).join('')}
+    <button class="neben" id="dannneu" ${ed.dann.length >= 4 ? 'disabled' : ''}>Aktion hinzufügen</button>
+    <label class="feld">Name (freiwillig)<input id="ename" maxlength="40" value="${esc(ed.name || '')}" placeholder="${esc(regelName(Object.assign({}, ed, { name: '' })))}"></label>
+    <button class="haupt" id="esave">Regel speichern</button>${ed.id ? '<button class="neben rotT" id="edel">Regel löschen</button>' : ''}`;
+  document.querySelectorAll('[data-p]').forEach(e => e.onchange = () => {
+    const w = e.dataset.p.split('.'), k = w.pop(); let o = ed; const eltern = w.length === 2 ? ed[w[0]] : ed, key = w[w.length - 1]; w.forEach(x => o = o[x]);
+    if (k === 'typ') { const M = w[0] === 'wenn' ? WENN : w[0] === 'und' ? UND : DANN; eltern[key] = Object.assign(std0(M, e.value, o.r), o.op ? { op: o.op } : {}, o.nicht ? { nicht: true } : {}); }
+    else if (e.type === 'time') { const [h, m] = e.value.split(':'); if (e.value) o[k] = +h * 60 + +m; return; } else o[k] = k === 'r' ? e.value : +e.value;
+    neuMalen();
+  });
+  document.querySelectorAll('[data-op]').forEach(e => e.onclick = () => { ed.und[e.dataset.op].op = e.dataset.w; neuMalen(); });
+  document.querySelectorAll('[data-nicht]').forEach(e => e.onclick = () => { const b = ed.und[e.dataset.nicht]; b.nicht = !b.nicht; neuMalen(); });
+  document.querySelectorAll('[data-weg]').forEach(e => e.onclick = () => { ed.und.splice(+e.dataset.weg, 1); neuMalen(); });
+  document.querySelectorAll('[data-dweg]').forEach(e => e.onclick = () => { ed.dann.splice(+e.dataset.dweg, 1); neuMalen(); });
+  $('#undneu').onclick = () => { ed.und.push(Object.assign(std0(UND, null, ed.wenn.r), { op: 'UND' })); neuMalen(); };
+  $('#dannneu').onclick = () => { ed.dann.push(std0(DANN, null, ed.wenn.r)); neuMalen(); };
+  $('#ename').oninput = e => ed.name = e.target.value;
+  $('#esave').onclick = () => { ed.name = (ed.name || '').trim(); if (ed.id) S.regeln[S.regeln.findIndex(R => R.id === ed.id)] = ed; else { ed.id = S.rid++; S.regeln.push(ed); } ed = null; ziel('regel1'); speichern(); male(); };
+  if ($('#edel')) $('#edel').onclick = e => sicher(e.target, 'Wirklich löschen?', () => { S.regeln = S.regeln.filter(R => R.id !== ed.id); ed = null; speichern(); male(); });
+}
+function neuMalen() { const t = $('#inhalt').scrollTop; male(); $('#inhalt').scrollTop = t; }
+function sicher(btn, txt, fn) { if (btn.dataset.ok) return fn(); const alt = btn.textContent; btn.dataset.ok = 1; btn.textContent = txt; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.ok; btn.textContent = alt; } }, 3500); }
+
+function maleShop() {
+  titel('Geräte'); let g = '', h = `<p class="grau">Du hast <b id="spkt">${zahl(S.punkte)}</b> Wohlfühlpunkte. Die gibt es für Freizeit und für jeden gesparten Handgriff.</p>`;
+  SHOP.forEach(i => { if (i.g !== g) { g = i.g; h += `<h2>${g}</h2>`; } const v = shopVoll(i), p = preis(i), n = i.max ? anzahl(i.id) : 0;
+    h += `<div class="karte ware ${v ? 'habe' : ''}"><span class="ic">${i.icon}</span><div><b>${i.name}</b><p>${i.text}${i.max ? ` Aktuell: ${n}.` : ''}</p></div>${v ? '<span class="ja">Vorhanden</span>' : `<button class="klein" data-k="${i.id}" data-preis="${p}" ${S.punkte < p ? 'disabled' : ''}>${zahl(p)}</button>`}</div>`; });
+  $('#inhalt').innerHTML = h; document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { if (kaufen(b.dataset.k)) { speichern(); neuMalen(); toast(SHOP.find(i => i.id === b.dataset.k).name + ' gekauft'); } });
+}
+function maleFigur() {
+  titel(S.f.name); const f = S.f, farb = (k, l) => `<div class="farben">${l.map(c => `<button data-f="${k}" data-v="${c}" style="background:${c}" class="${f[k] === c ? 'an' : ''}" aria-label="Farbe"></button>`).join('')}</div>`;
+  $('#inhalt').innerHTML = `<h2>Losschicken</h2><p class="grau">Bringt weniger Punkte als Automatik, hilft aber, wenn’s klemmt.</p><div class="befehle">${BEFEHLE.map(([id, i, n]) => `<button data-b="${id}"><span>${i}</span>${n}</button>`).join('')}</div>
+    <h2>Tagesrhythmus</h2><div class="paar"><label class="feld">Wecker<input type="time" id="fw" value="${uhr(S.cfg.wecker)}"></label><label class="feld">Ins Bett<input type="time" id="fb" value="${uhr(S.cfg.bett)}"></label></div>
+    <h2>Aussehen</h2><label class="feld">Name<input id="fn" maxlength="14" value="${esc(f.name)}"></label>
+    <div class="feld">Frisur<div class="wahl breit">${HAARE.map(([k, n]) => `<button data-f="haar" data-v="${k}" class="${f.haar === k ? 'an' : ''}">${n}</button>`).join('')}</div></div>
+    <div class="feld">Bartwuchs<div class="wahl"><button data-f="bart" data-v="1" class="${f.bart ? 'an' : ''}">Ja</button><button data-f="bart" data-v="" class="${f.bart ? '' : 'an'}">Nein</button></div></div>
+    <div class="feld">Haarfarbe${farb('haarfarbe', HAARFARBEN)}</div><div class="feld">Haut${farb('haut', HAUT)}</div><div class="feld">Oberteil${farb('shirt', SHIRTS)}</div><div class="feld">Hose${farb('hose', HOSEN)}</div>
+    <p class="grau">Haarlänge ${Math.round(f.haarL * 100)} %${f.bart ? ' · Bart ' + Math.round(f.bartL * 100) + ' %' : ''}</p>`;
+  document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { befehl(b.dataset.b); auf(null); });
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { f[b.dataset.f] = b.dataset.f === 'bart' ? !!b.dataset.v : b.dataset.v; speichern(); neuMalen(); });
+  const zeit = (id, k, a, b) => $(id).onblur = e => { const [h, m] = e.target.value.split(':'), v = +h * 60 + +m; if (e.target.value && v >= a && v <= b) { S.cfg[k] = v; speichern(); } else { toast('Möglich: ' + uhr(a) + ' bis ' + uhr(b) + ' Uhr', 'fehler'); e.target.value = uhr(S.cfg[k]); } };
+  zeit('#fw', 'wecker', 300, 600); zeit('#fb', 'bett', 1200, 1430);
+  $('#fn').onchange = e => { f.name = e.target.value.trim() || 'Kim'; speichern(); titel(f.name); };
+}
+function maleMehr() {
+  titel('Mehr'); const l = [['protokoll', 'Protokoll', 'Welche Regel hat wann was getan?'], ['album', 'Pannen-Album', Object.keys(S.album).length + ' von ' + Object.keys(PANNEN).length + ' entdeckt'], ['ziele', 'Ziele', Object.keys(S.ziele).length + ' von ' + ZIELE.length + ' geschafft'], ['verlauf', 'Tagesauswertung', 'Handgriffe und Freizeit der letzten Tage'], ['hilfe', 'Hilfe', 'Kurz erklärt'], ['verwaltung', 'Verwaltung', 'Tempo, Preise, Bedürfnisse, Spielstand']];
+  $('#inhalt').innerHTML = l.map(x => `<button class="karte link" data-g="${x[0]}"><b>${x[1]}</b><p>${x[2]}</p></button>`).join('') + `<p class="grau mitte">SmartHome 4.0 · Version ${VERSION}</p>`;
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => auf(b.dataset.g));
+}
+const zumehr = () => auf('mehr');
+let filter = 'alle';
+function maleProtokoll() {
+  titel('Protokoll', zumehr); const F = [['alle', 'Alle'], ['regel', 'Ausgeführt'], ['block', 'Blockiert'], ['hand', 'Von Hand'], ['panne', 'Pannen']], A = { regel: ['✓', 'ja'], block: ['–', 'grau'], hand: ['✋', ''], panne: ['!', 'nein'], ziel: ['★', 'gold'] };
+  const l = S.log.filter(x => filter === 'alle' || x.a === filter); let tag = 0;
+  $('#inhalt').innerHTML = `<div class="wahl breit">${F.map(([k, n]) => `<button data-fi="${k}" class="${filter === k ? 'an' : ''}">${n}</button>`).join('')}</div>` + (l.length ? l.map(x => { const d = Math.floor(x.t / 1440) + 1, h = d !== tag ? `<h2>Tag ${d}</h2>` : ''; tag = d; return h + `<div class="log"><time>${uhr(x.t)}</time><span class="${A[x.a][1]}">${A[x.a][0]}</span><p>${esc(x.x)}</p></div>`; }).join('') : '<p class="grau">Hier steht noch nichts.</p>');
+  document.querySelectorAll('[data-fi]').forEach(b => b.onclick = () => { filter = b.dataset.fi; male(); });
+}
+function maleAlbum() {
+  titel('Pannen-Album', zumehr); $('#inhalt').innerHTML = '<p class="grau">Jede neue Panne bringt 10 Punkte Humor-Bonus.</p>' + Object.entries(PANNEN).map(([k, p]) => { const a = S.album[k]; return a ? `<div class="karte ware"><span class="ic">${p[0]}</span><div><b>${p[1]}</b> <span class="grau">${a.n}×</span><p>${esc(mitName(p[2]))}</p><p class="tippT">Tipp: ${esc(mitName(p[3]))}</p></div></div>` : `<div class="karte ware zu"><span class="ic">?</span><div><b>Noch nicht passiert</b></div></div>`; }).join('');
+}
+function maleZiele() { titel('Ziele', zumehr); $('#inhalt').innerHTML = ZIELE.map(z => `<div class="karte zeile ${S.ziele[z[0]] ? 'habe' : ''}"><b>${z[1]}</b><span class="${S.ziele[z[0]] ? 'ja' : 'gold'}">${S.ziele[z[0]] ? 'Geschafft' : '+' + z[2]}</span></div>`).join(''); }
+const tagKarte = d => `<div class="karte"><b>${TAGE[d.wt]} · Tag ${d.nr}</b><dl><dt>Handgriffe</dt><dd>${d.hand}</dd><dt>Gespart</dt><dd>${d.gespart} (${d.min} Min)</dd><dt>Freizeit</dt><dd>${std(d.frei)}</dd><dt>Pannen</dt><dd>${d.pannen}</dd><dt>Punkte</dt><dd>+${d.punkte}</dd></dl></div>`;
+function maleVerlauf() { titel('Tagesauswertung', zumehr); $('#inhalt').innerHTML = S.verlauf.length ? S.verlauf.map(tagKarte).join('') : '<p class="grau">Die erste Auswertung kommt nach der ersten Nacht.</p>'; }
+function maleHilfe() {
+  titel('Hilfe', zumehr); $('#inhalt').innerHTML = [['Worum geht’s?', 'Jeder Handgriff kostet Zeit und Laune. Nimm ihn deiner Figur mit einer Regel ab, dann bleibt mehr Freizeit und du bekommst Punkte für neue Geräte.'], ['Zeit', 'Eine Minute ist eine Stunde im Spiel. Mit 3× und 10× spulst du vor. Schließt du die App, bleibt die Zeit stehen.'], ['Regeln', 'WENN ist der Auslöser, UND prüft, ob die Regel gerade darf, DANN schaltet. Ein Bewegungsmelder sieht niemanden, der still sitzt oder hinter der Duschwand steht.'], ['Vertrauen', 'Gibt es eine Regel, die ein Licht ausschaltet, verlässt sich die Figur darauf und drückt den Schalter nicht mehr selbst.'], ['Fehlersuche', 'Im Protokoll steht jede Regel, die ausgelöst hat – und warum eine blockiert wurde.'], ['Eingreifen', 'Tippe auf einen Raum oder auf die Figur. Smarte Geräte schaltest du direkt, alles andere muss sie zu Fuß erledigen.']].map(x => `<div class="karte"><b>${x[0]}</b><p>${x[1]}</p></div>`).join('');
+}
+function maleVerwaltung() {
+  titel('Verwaltung', zumehr); const c = S.cfg;
+  $('#inhalt').innerHTML = `<h2>Spielwerte</h2>${CFG_FELDER.map(([k, n, a, b, s]) => `<label class="feld quer">${n}<input type="number" inputmode="decimal" data-c="${k}" min="${a}" max="${b}" step="${s}" value="${c[k]}"></label>`).join('')}
+    <label class="feld quer">Vorspulen stoppt bei Panne<span class="schalter"><input type="checkbox" data-h="stopp" ${c.stopp ? 'checked' : ''}><i></i></span></label><label class="feld quer">Auswertung morgens zeigen<span class="schalter"><input type="checkbox" data-h="auswertung" ${c.auswertung ? 'checked' : ''}><i></i></span></label>
+    <label class="feld quer">Punkte jetzt<input type="number" inputmode="numeric" id="vp" min="0" value="${Math.floor(S.punkte)}"></label><button class="neben" id="vstd">Standardwerte wiederherstellen</button>
+    <h2>Spielstand</h2><button class="neben" id="vsich">Spielstand als Datei sichern</button><button class="neben" id="vkop">Spielstand kopieren</button><label class="neben datei">Datei laden<input type="file" id="vdat" accept=".json,application/json,text/plain"></label>
+    <textarea id="vtxt" rows="3" placeholder="Oder kopierten Spielstand hier einfügen" aria-label="Spielstand einfügen"></textarea><button class="neben" id="vlad">Eingefügten Spielstand laden</button><button class="neben rotT" id="vneu">Neues Spiel beginnen</button>`;
+  document.querySelectorAll('[data-c]').forEach(e => e.onchange = () => { const d = CFG_FELDER.find(x => x[0] === e.dataset.c), v = parseFloat(e.value.replace(',', '.')); if (isFinite(v)) c[d[0]] = clamp(v, d[2], d[3]); e.value = c[d[0]]; speichern(); });
+  document.querySelectorAll('[data-h]').forEach(e => e.onchange = () => { c[e.dataset.h] = e.checked; speichern(); });
+  $('#vp').onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) S.punkte = Math.max(0, v); speichern(); };
+  $('#vstd').onclick = e => sicher(e.target, 'Wirklich zurücksetzen?', () => { S.cfg = Object.assign({}, CFG_STD); speichern(); male(); });
+  $('#vsich').onclick = () => { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.href = u; a.download = 'smarthome40-tag' + tagNr() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+  $('#vkop').onclick = async () => { const t = JSON.stringify(S); try { await navigator.clipboard.writeText(t); toast('Spielstand kopiert'); } catch (e) { $('#vtxt').value = t; $('#vtxt').select(); toast('Bitte von Hand kopieren'); } };
+  const lade = t => { try { S = ausText(t); speichern(); setTempo(1); auf(null); toast('Spielstand geladen'); } catch (e) { toast('Das ist kein gültiger Spielstand', 'fehler'); } };
+  $('#vdat').onchange = async e => { const d = e.target.files[0]; if (d) lade(await d.text()); }; $('#vlad').onclick = () => lade($('#vtxt').value);
+  $('#vneu').onclick = e => sicher(e.target, 'Alles löschen und neu beginnen?', () => { S = neu(S); S.intro = 1; speichern(); setTempo(1); auf(null); });
+}
+
+/* ---------- Kleine Fenster ---------- */
+function dialog(html, knopf, danach) { if (blatt) { wartend.push([html, knopf, danach]); return; } blatt = true; $('#dialog').innerHTML = `<div class="dbox">${html}<button class="haupt" id="dok">${knopf || 'Weiter'}</button></div>`; $('#dialog').hidden = false; $('#dok').onclick = () => { zu(); if (danach) danach(); }; }
+function zu() { $('#dialog').hidden = true; blatt = null; const n = wartend.shift(); if (n) dialog(...n); }
+$('#dialog').onclick = e => { if (e.target === $('#dialog')) zu(); };
+hooks.panne = (id, neu) => { const p = PANNEN[id]; if (S.cfg.stopp && tempo > 1) setTempo(1);
+  const d = $('#panne'); d.innerHTML = `<span class="ic">${p[0]}</span><div><b>${p[1]}</b><p>${esc(mitName(p[2]))}</p>${neu ? '<em>Neu im Album · +10</em>' : `<em>Tipp: ${esc(mitName(p[3]))}</em>`}</div>`; d.hidden = false; clearTimeout(d._t); d._t = setTimeout(() => d.hidden = true, 8000); };
+$('#panne').onclick = () => { $('#panne').hidden = true; };
+hooks.stopp = () => { if (S.cfg.stopp && tempo > 1) { setTempo(1); toast(S.f.name + ' braucht dringend etwas', 'fehler'); } };
+hooks.ziel = z => toast('Ziel geschafft: ' + z[1] + ' · +' + z[2], 'gold');
+hooks.plus = (p, t) => { const d = document.createElement('div'); d.className = 'plus'; d.textContent = t + ' +' + Math.max(1, Math.round(p)); $('#plusse').append(d); while ($('#plusse').children.length > 3) $('#plusse').firstChild.remove(); setTimeout(() => d.remove(), 1700); };
+hooks.tag = d => dialog('<h2>So war gestern</h2>' + tagKarte(d) + (d.hand ? `<p>${d.gespart ? 'Weiter so.' : 'Da geht noch was.'} ${d.hand} Handgriffe warten noch auf eine Regel.</p>` : '<p>Kein einziger Handgriff. Das Haus läuft von allein.</p>'), 'Guten Morgen');
+
+function raumFenster(r) {
+  const R = RAUM[r], L = S.lampe[r], Ro = S.rollo[r], sl = S.hat['lampe_' + r], sr = S.hat['rollo_' + r]; blatt = true;
+  $('#dialog').innerHTML = `<div class="dbox"><h2>${R.name}</h2><p class="grau">${sl || sr ? 'Smarte Geräte reagieren sofort.' : ''} ${!sl || !sr ? S.f.name.replace(/[<>&]/g, '') + ' muss hinlaufen, wo ein Gerät noch nicht smart ist.' : ''}</p>
+   <div class="feld">Lampe ${sl ? '(smart)' : '(Schalter)'}<div class="wahl breit">${(sl ? DIMM : [[100, 'an'], [0, 'aus']]).map(([v, n]) => `<button data-l="${v}" class="${L.v === v ? 'an' : ''}">${n.replace(' (Nachtlicht)', '')}</button>`).join('')}</div></div>
+   <div class="feld">Rollo ${sr ? '(Motor)' : '(Kurbel)'}<div class="wahl breit"><button data-r="0" class="${Ro.z === 0 ? 'an' : ''}">hoch</button><button data-r="1" class="${Ro.z === 1 ? 'an' : ''}">runter</button></div></div>
+   ${r === 'kueche' ? `<div class="feld">Kaffee: ${{ leer: 'keiner da', laeuft: 'läuft durch', fertig: S.t - S.kaffee.t > 90 ? 'kalt' : 'fertig' }[S.kaffee.st]}${S.hat.kaffee ? '<button class="neben" id="kb">Kaffee brühen</button>' : ''}</div>` : ''}
+   <button class="haupt" id="dok">Fertig</button></div>`; $('#dialog').hidden = false; $('#dok').onclick = zu;
+  $('#dialog').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const v = +b.dataset.l; if (L.v !== v) sl ? setLampe(r, v, 'app') : handSchalten(r, v); zu(); });
+  $('#dialog').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const z = +b.dataset.r; if (Ro.z !== z) sr ? setRollo(r, z, 'app') : handRollo(r, z); zu(); });
+  if ($('#kb')) $('#kb').onclick = () => { kaffeeBruehen('app'); zu(); };
+}
+
+/* ---------- Start ---------- */
+function schleife(jetzt) {
+  requestAnimationFrame(schleife); const d = Math.min(.1, (jetzt - letzte) / 1000 || 0); letzte = jetzt;
+  if (tempo && !blatt && !ed && !document.hidden) { let rest = d * 60 / S.cfg.sekProStunde * tempo; while (rest > 0) { const s = Math.min(.1, rest); tick(s); rest -= s; if (blatt) break; } }
+  if (!offen) zeichne();
+  if (jetzt - (schleife.h || 0) > 200) { schleife.h = jetzt; hud(); }
+  if (jetzt - (schleife.s || 0) > 5000) { schleife.s = jetzt; if (!speichern() && !schleife.w) { schleife.w = 1; toast('Speichern klappt nicht – Speicher voll?', 'fehler'); } }
+}
+function start() {
+  S = laden() || neu(); bildInit($('#haus')); setTempo(1);
+  $('#beduerfnisse').innerHTML = BED.map(([k, n]) => `<div><span>${n}</span><div class="balken"><i id="b_${k}"></i></div></div>`).join('');
+  document.querySelectorAll('#tempo button').forEach(b => b.onclick = () => setTempo(+b.dataset.t));
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => auf(b.dataset.s === 'haus' ? null : b.dataset.s));
+  $('#bzu').onclick = () => auf(null); $('#tickerB').onclick = () => auf('protokoll'); $('#zielB').onclick = () => auf('ziele'); $('#figB').onclick = () => auf('figur'); $('#pktB').onclick = () => auf('geraete');
+  $('#haus').onclick = e => { const b = $('#haus').getBoundingClientRect(), p = weltPunkt(e.clientX - b.left, e.clientY - b.top), f = S.f, fy = f.tr != null ? 406 - 180 * f.tr : BODEN[f.fl]; if (Math.abs(p.x - f.x) < 16 && p.y < fy + 4 && p.y > fy - 72) return auf('figur'); const r = RAEUME.find(r => p.x >= RAUM[r].x0 && p.x <= RAUM[r].x1 && p.y <= BODEN[RAUM[r].f] + 4 && p.y >= BODEN[RAUM[r].f] - 172); if (r) raumFenster(r); };
+  new ResizeObserver(bildGroesse).observe($('#haus'));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) speichern(); }); window.addEventListener('pagehide', speichern);
+  if (!S.intro) dialog(`<h2>Willkommen in SmartHome 4.0</h2><p>${esc(S.f.name)} macht noch alles von Hand: Licht, Rollos, Kaffee. Das nervt und kostet Freizeit.</p><p>Im Bad sind schon eine smarte Lampe und ein Bewegungsmelder montiert. Bau daraus deine erste Regel.</p>`, 'Erste Regel bauen', () => { S.intro = 1; auf('regeln'); });
+  requestAnimationFrame(schleife);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+start();

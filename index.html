@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SmartHome 4.0</title>
+<meta name="theme-color" content="#23262a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SmartHome 4.0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div><b id="uhr">07:00</b><span id="tag"></span></div>
+  <div id="tempo" role="group" aria-label="Spieltempo"><button data-t="0" aria-label="Pause">❚❚</button><button data-t="1">1×</button><button data-t="3">3×</button><button data-t="10">10×</button></div>
+  <button id="pktB" aria-label="Punkte, zum Shop"><b id="punkte">0</b><span>Punkte</span></button>
+</header>
+<main>
+  <div id="buehne"><canvas id="haus" aria-label="Puppenhaus. Raum oder Figur antippen."></canvas><div id="plusse"></div><div id="panne" hidden></div></div>
+  <section id="unten">
+    <button id="figB"><b id="name"></b> <span id="status"></span></button>
+    <div id="beduerfnisse"></div>
+    <div id="heute"><div><b id="z_hand">0</b><span>Handgriffe</span></div><div><b id="z_spar">0</b><span>gespart</span></div><div><b id="z_frei">0</b><span>Freizeit</span></div></div>
+    <button id="zielB" class="leiste"><span>Ziel</span><p id="ziel"></p><em id="zielP"></em></button>
+    <button id="tickerB" class="leiste"><span>Protokoll</span><p id="ticker"></p></button>
+  </section>
+</main>
+<section id="blatt" hidden><div id="kopf"><button id="bzurueck" hidden>Zurück</button><h1 id="btitel"></h1><button id="bzu" aria-label="Schließen">✕</button></div><div id="inhalt"></div></section>
+<nav>
+  <button data-s="haus" class="an"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5M6 10v9h12v-9M10 19v-5h4v5"/></svg>Haus</button>
+  <button data-s="regeln"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/><path d="M7 10v7h6"/></svg>Regeln</button>
+  <button data-s="geraete"><i id="shopPunkt" hidden></i><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0c-.6.5-.8 1-.8 1.600h-5.400c0-.6-.2-1.100-.8-1.600z"/></svg>Geräte</button>
+  <button data-s="figur"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4 4-6 7.500-6s6.500 2 7.500 6"/></svg>Figur</button>
+  <button data-s="mehr"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Mehr</button>
+</nav>
+<div id="toasts" aria-live="polite"></div>
+<div id="dialog" hidden></div>
+<script src="daten.js"></script><script src="spiel.js"></script><script src="bild.js"></script><script src="ui.js"></script>
+</body>
+</html>
