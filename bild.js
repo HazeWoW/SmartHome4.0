@@ -1,6 +1,7 @@
 'use strict';
 /* SmartHome 4.0 – Zeichnung (Puppenhaus), Welt 440 x 440 */
-const WELT = { w: 472, get h() { return S.hat.keller ? 524 : 436; } }; // mit Keller höher, rechts Platz für Tonnen
+const WELT = { w: 514, get h() { return S.hat.keller ? 524 : 436; } }; // mit Keller höher, rechts Platz für Tonnen
+const TUEREN = [['schlaf', 'flur', 0, 206], ['flur', 'bad', 0, 292], ['wohn', 'kueche', 1, 292]];
 const deckeY = r => r === 'keller' ? 414 : BODEN[RAUM[r].f] - 170;
 const raumH = r => r === 'keller' ? 100 : 170;
 const sicht = () => RAEUME.filter(r => r !== 'keller' || S.hat.keller);
@@ -25,7 +26,7 @@ function himmel(c, T, w0, w1, y0) {
   const g = c.createLinearGradient(0, y0, 0, 420), d = T < .5 ? T * 2 : 1, tag = Math.max(0, T * 2 - 1);
   const oben = T < .5 ? mix('#141a33', '#54607f', d) : mix('#54607f', '#8fc3d6', tag), unten = T < .5 ? mix('#2a2d4a', '#e39a6b', d) : mix('#e39a6b', '#f3e6cc', tag);
   g.addColorStop(0, oben); g.addColorStop(1, unten); c.fillStyle = g; c.fillRect(w0, y0, w1 - w0, 540 - y0);
-  if (T < .5) { c.globalAlpha = 1 - T * 2; for (let i = 0; i < 46; i++) { const x = w0 + (i * 97.3 % (w1 - w0)), y = y0 + (i * 53.7 % (260 - y0)); kreis(c, x, y, i % 5 ? .7 : 1.3, '#fff6dc'); } kreis(c, 392, Math.max(y0 + 22, 16), 9, '#f6ecca'); kreis(c, 388, Math.max(y0 + 20, 14), 8, oben); c.globalAlpha = 1; }
+  if (T < .5) { c.globalAlpha = 1 - T * 2; for (let i = 0; i < 46; i++) { const x = w0 + (i * 97.3 % (w1 - w0)), y = y0 + (i * 53.7 % (260 - y0)); kreis(c, x, y, i % 5 ? .7 : 1.3, '#fff6dc'); } kreis(c, 436, Math.max(y0 + 22, 16), 9, '#f6ecca'); kreis(c, 432, Math.max(y0 + 20, 14), 8, oben); c.globalAlpha = 1; }
   c.fillStyle = mix('#1f2a33', '#9db58c', T); c.beginPath(); c.moveTo(w0, 440); c.lineTo(w0, 330); c.quadraticCurveTo(80, 270, 210, 325); c.quadraticCurveTo(350, 265, w1, 320); c.lineTo(w1, 440); c.fill();
   c.fillStyle = mix('#1a221f', '#6f8c62', T); c.fillRect(w0, 404, w1 - w0, 140);
   if (S.hat.keller) { c.fillStyle = mix('#241c19', '#7a5a43', T); c.fillRect(w0, 418, w1 - w0, 130); c.fillStyle = mix('#1c1614', '#644834', T); for (let i = 0; i < 60; i++) { const x = w0 + (i * 71.7 % (w1 - w0)); c.beginPath(); c.ellipse(x, 426 + i * 37.3 % 96, 4 + i % 3 * 2, 2.4, 0, 0, 7); c.fill(); } }
@@ -37,6 +38,7 @@ function fenster(c, r, T) {
   const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, T < .5 ? mix('#18203c', '#6d7393', T * 2) : mix('#6d7393', '#9fd0de', T * 2 - 1)); g.addColorStop(1, T < .5 ? mix('#30345a', '#eeab7c', T * 2) : mix('#eeab7c', '#f7edd6', T * 2 - 1)); c.fillStyle = g; c.fillRect(a, y, w, h);
   c.fillStyle = mix('#1d2a2d', '#7fa06f', T); c.beginPath(); c.ellipse(a + w * .3, y + h + 6, w * .6, 20, 0, 0, 7); c.ellipse(a + w * .9, y + h + 4, w * .4, 15, 0, 0, 7); c.fill(); c.restore();
   c.fillStyle = '#f4ead8'; c.fillRect(a + w / 2 - 1.2, y, 2.4, h);
+  if (S.fen[r].auf) { c.beginPath(); c.moveTo(a, y); c.lineTo(a - 11, y - 5); c.lineTo(a - 11, y + h + 5); c.lineTo(a, y + h); c.closePath(); c.fillStyle = 'rgba(200,226,230,.5)'; c.fill(); linie(c, [[a, y], [a - 11, y - 5], [a - 11, y + h + 5], [a, y + h]], 2, '#f4ead8'); for (let i = 0; i < 3; i++) { const q = (S.t * 9 + i * 13) % 34; linie(c, [[a + 6 + q, y + 14 + i * 14], [a + 13 + q, y + 12 + i * 14]], 1.2, 'rgba(255,255,255,.6)'); } }
   const p = S.rollo[r].p; c.fillStyle = '#c9b79b'; rr(c, a - 4, y - 8, w + 8, 7, 2, S.hat['rollo_' + r] ? '#6f7f78' : '#b59f82');
   if (p > 0) { const H = h * p; c.fillStyle = '#d8c6a6'; c.fillRect(a - 1, y - 1, w + 2, H + 1); c.strokeStyle = 'rgba(110,85,60,.35)'; c.lineWidth = .8; for (let k = 5; k < H; k += 5) { c.beginPath(); c.moveTo(a - 1, y + k); c.lineTo(e + 1, y + k); c.stroke(); } rr(c, a - 1, y + H - 2, w + 2, 3, 1, '#a88d6b'); }
   rr(c, a - 7, y + h + 4, w + 14, 4, 2, '#e6d6bb');
@@ -50,7 +52,7 @@ function lampe(c, r) {
 function schalterUndMelder(c, r) {
   const R = RAUM[r], b = BODEN[R.f];
   rr(c, R.sw - 3.5, b - 64, 7, 9, 1.5, '#fbf5e8'); rr(c, R.sw - 1.5, b - 62, 3, 5, 1, S.lampe[r].v ? '#e0a040' : '#c4b8a2');
-  if (S.hat['melder_' + r]) { const o = deckeY(r) + 5, x = R.f === 0 && r === 'schlaf' || r === 'wohn' || r === 'keller' ? R.x0 + 9 : R.x1 - 9, hell = S.t - S.beweg[r] < .6; rr(c, x - 5, o, 10, 8, 3, '#f7f2e6'); kreis(c, x, o + 6, 2.2, hell ? '#e4572e' : '#6c6a66'); }
+  if (S.hat['melder_' + r]) { const o = deckeY(r) + 5, x = r === 'schlaf' || r === 'wohn' || r === 'keller' ? R.x0 + 9 : R.x1 - 9, hell = S.t - S.beweg[r] < .6; rr(c, x - 5, o, 10, 8, 3, '#f7f2e6'); kreis(c, x, o + 6, 2.2, hell ? '#e4572e' : '#6c6a66'); }
 }
 function raumWand(c, r, farbe, unten) {
   const R = RAUM[r], b = BODEN[R.f], w = R.x1 - R.x0; const g = c.createLinearGradient(0, b - 170, 0, b); g.addColorStop(0, farbe); g.addColorStop(1, unten); c.fillStyle = g; c.fillRect(R.x0, b - 170, w, 170);
@@ -59,11 +61,13 @@ function raumWand(c, r, farbe, unten) {
 function dielen(c, x0, x1, y) { c.fillStyle = '#a5714a'; c.fillRect(x0, y - 4, x1 - x0, 6); c.fillStyle = 'rgba(70,40,20,.35)'; for (let x = x0 + 18; x < x1; x += 27) c.fillRect(x, y - 4, 1, 6); }
 function schatten(c, x, y, w) { c.fillStyle = 'rgba(50,30,20,.18)'; c.beginPath(); c.ellipse(x, y, w, 3, 0, 0, 7); c.fill(); }
 
+function heizkoerper(c, r, x, y, w, h) { const v = heizt(r); if (v > .05) { c.fillStyle = 'rgba(255,120,50,' + .16 * v + ')'; c.beginPath(); c.ellipse(x + w / 2, y + h / 2, w * .75, h * .9, 0, 0, 7); c.fill(); } rr(c, x, y, w, h, 2, '#f3ecdf'); c.fillStyle = v > .05 ? '#e39a6b' : '#cfc4b0'; for (let i = 3; i < w - 2; i += 4) c.fillRect(x + i, y + 2, 1.4, h - 4); kreis(c, x + w + 1.5, y + 3, 2.4, S.hat['therm_' + r] ? '#4b5156' : '#d8cdb9'); }
 function moebelSchlaf(c, T) {
-  const b = 226; raumWand(c, 'schlaf', '#b7c2a2', '#a4b18e'); fenster(c, 'schlaf', T);
+  c.save(); const b = 226; raumWand(c, 'schlaf', '#b7c2a2', '#a4b18e'); fenster(c, 'schlaf', T);
   // Bild
   rr(c, 160, b - 124, 26, 32, 2, '#8a5f3e'); rr(c, 162.5, b - 121.5, 21, 27, 1, '#f0e2c6'); kreis(c, 173, b - 112, 5, '#d08a4e'); c.fillStyle = '#7f9a78'; c.beginPath(); c.ellipse(173, b - 97, 9, 6, 0, Math.PI, 0); c.fill();
-  dielen(c, 16, 200, b);
+  dielen(c, 16, 206, b);
+  heizkoerper(c, 'schlaf', 157, b - 33, 34, 24);
   // Schrank
   rr(c, 20, b - 98, 34, 95, 3, '#8f5f3d'); rr(c, 22, b - 95, 14.5, 88, 2, '#b07a50'); rr(c, 38, b - 95, 14, 88, 2, '#b07a50'); kreis(c, 34, b - 50, 1.3, '#f0dcb0'); kreis(c, 40.5, b - 50, 1.3, '#f0dcb0');
   // Bett
@@ -74,17 +78,22 @@ function moebelSchlaf(c, T) {
   // Schreibtisch
   schatten(c, 170, b - 1, 24); rr(c, 150, b - 38, 48, 4, 1.5, '#8a5a3a'); c.fillStyle = '#6f472e'; c.fillRect(153, b - 34, 3, 32); c.fillRect(192, b - 34, 3, 32); rr(c, 180, b - 52, 3, 14, 1, '#44484c'); 
   const an = aktId() === 'arbeiten'; rr(c, 178, b - 66, 4, 24, 1.5, '#2e3236'); if (an) { c.fillStyle = 'rgba(170,215,230,.75)'; c.fillRect(176.6, b - 64, 1.6, 20); } rr(c, 187, b - 45, 7, 7, 1.5, '#b8573a');
-  // Treppenloch + Geländer
+  c.restore();
+}
+function moebelFlur(c) {
+  const b = 226; raumWand(c, 'flur', '#e3cda6', '#d6ba8c'); dielen(c, 214, 292, b); c.save(); c.translate(34, 0);
   c.fillStyle = '#5d463a'; c.fillRect(200, b - 4, 26, 6); linie(c, [[199, b - 3], [199, b - 32], [224, b - 32]], 2.2, '#6f472e'); for (let x = 205; x < 224; x += 6) linie(c, [[x, b - 31], [x, b - 3]], 1, '#8a5a3a');
-  dielen(c, 226, 250, b);
+  c.restore();
+  // Garderobe, Bild, Läufer
+  rr(c, 218, b - 100, 15, 3, 1, '#7e5236'); [[220, '#b8573a', 30], [226, '#54788a', 34]].forEach(([x, f, h]) => { rr(c, x - 2, b - 97, 8, h, 3, f); }); rr(c, 264, b - 118, 18, 22, 1.5, '#8a5f3e'); rr(c, 266, b - 116, 14, 18, 1, '#f0e2c6'); c.fillStyle = '#54788a'; c.beginPath(); c.moveTo(266, b - 98); c.lineTo(272, b - 109); c.lineTo(280, b - 98); c.fill(); rr(c, 264, b - 4, 26, 3, 1, '#b8573a');
 }
 function decke(c, voll) {
   const b = 226, h = voll ? 17 : 11; c.beginPath(); c.moveTo(voll ? 80 : 88, b - 16); c.lineTo(voll ? 80 : 88, b - 27); c.quadraticCurveTo(voll ? 90 : 100, b - 25 - h, 112, b - 26 - h * .6); c.quadraticCurveTo(132, b - 36, 139, b - 28); c.lineTo(139, b - 14); c.closePath(); c.fillStyle = '#c4694a'; c.fill();
   linie(c, [[voll ? 82 : 90, b - 19], [138, b - 18]], 2, 'rgba(255,235,210,.35)');
 }
 function moebelBad(c, T) {
-  const b = 226; raumWand(c, 'bad', '#e9dcc6', '#dccbb0'); c.fillStyle = '#7fa39b'; c.fillRect(258, b - 62, 166, 58); c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = .8; for (let x = 258; x < 424; x += 12) { c.beginPath(); c.moveTo(x, b - 62); c.lineTo(x, b - 4); c.stroke(); } for (let y = b - 62; y < b; y += 12) { c.beginPath(); c.moveTo(258, y); c.lineTo(424, y); c.stroke(); }
-  c.fillStyle = '#d3c3a6'; c.fillRect(258, b - 64, 166, 3); fenster(c, 'bad', T); c.fillStyle = '#c9bba4'; c.fillRect(258, b - 4, 166, 6);
+  const b = 226; raumWand(c, 'bad', '#e9dcc6', '#dccbb0'); c.save(); c.translate(42, 0); c.fillStyle = '#7fa39b'; c.fillRect(258, b - 62, 166, 58); c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = .8; for (let x = 258; x < 424; x += 12) { c.beginPath(); c.moveTo(x, b - 62); c.lineTo(x, b - 4); c.stroke(); } for (let y = b - 62; y < b; y += 12) { c.beginPath(); c.moveTo(258, y); c.lineTo(424, y); c.stroke(); }
+  c.fillStyle = '#d3c3a6'; c.fillRect(258, b - 64, 166, 3); c.translate(-42, 0); fenster(c, 'bad', T); c.translate(42, 0); heizkoerper(c, 'bad', 312.5, b - 100, 8, 46); c.fillStyle = '#c9bba4'; c.fillRect(258, b - 4, 166, 6);
   // Waschbecken + Spiegel
   c.beginPath(); c.ellipse(296, b - 86, 14, 18, 0, 0, 7); c.fillStyle = '#a5714a'; c.fill(); c.beginPath(); c.ellipse(296, b - 86, 11.5, 15.5, 0, 0, 7); c.fillStyle = '#cfe0df'; c.fill(); linie(c, [[290, b - 80], [299, b - 95]], 1.6, 'rgba(255,255,255,.7)');
   rr(c, 282, b - 34, 30, 31, 2, '#b07a50'); rr(c, 280, b - 40, 34, 8, 4, '#fbf7ee'); linie(c, [[297, b - 40], [297, b - 47], [302, b - 47]], 2, '#a9a49b'); rr(c, 284, b - 47, 4, 7, 1, '#d08a4e');
@@ -92,35 +101,40 @@ function moebelBad(c, T) {
   schatten(c, 342, b - 1, 14); rr(c, 347, b - 44, 9, 28, 3, '#fbf7ee'); c.beginPath(); c.moveTo(328, b - 22); c.lineTo(354, b - 22); c.quadraticCurveTo(352, b - 10, 346, b - 3); c.lineTo(335, b - 3); c.quadraticCurveTo(329, b - 12, 328, b - 22); c.fillStyle = '#f3ecdf'; c.fill(); rr(c, 326, b - 25, 28, 4, 2, '#e2d6c2');
   rr(c, 317, b - 40, 6, 6, 3, '#fff'); 
   // Dusche
-  c.fillStyle = 'rgba(200,226,224,.35)'; c.fillRect(372, b - 118, 50, 114); rr(c, 370, b - 7, 53, 6, 2, '#fbf7ee'); linie(c, [[418, b - 30], [418, b - 112], [404, b - 112]], 2, '#a9a49b'); rr(c, 396, b - 113, 14, 4, 2, '#8d8a84');
+  c.fillStyle = 'rgba(200,226,224,.35)'; c.fillRect(372, b - 118, 50, 114); rr(c, 370, b - 7, 53, 6, 2, '#fbf7ee'); linie(c, [[418, b - 30], [418, b - 112], [404, b - 112]], 2, '#a9a49b'); rr(c, 396, b - 113, 14, 4, 2, '#8d8a84'); c.restore();
 }
 function duschglas(c) {
+  c.save(); c.translate(42, 0);
   const b = 226, an = aktId() === 'dusche'; if (an) { c.strokeStyle = 'rgba(210,238,245,.8)'; c.lineWidth = 1; for (let i = 0; i < 12; i++) { const x = 390 + i * 2.2, y = b - 106 + ((S.t * 60 + i * 23) % 90); c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 9); c.stroke(); } }
   c.fillStyle = an ? 'rgba(235,245,243,.5)' : 'rgba(225,240,238,.16)'; c.fillRect(372, b - 118, 50, 112); linie(c, [[372, b - 118], [372, b - 4]], 2, '#b9b4aa'); linie(c, [[380, b - 104], [390, b - 70]], 1.4, 'rgba(255,255,255,.5)');
   if (an) for (let i = 0; i < 5; i++) kreis(c, 382 + i * 9, b - 122 - (S.t * 5 + i * 7) % 22, 6, 'rgba(255,255,255,.16)');
+  c.restore();
 }
 function moebelWohn(c, T) {
-  const b = 406; raumWand(c, 'wohn', '#dba887', '#cf9673'); fenster(c, 'wohn', T); dielen(c, 16, 250, b);
+  const b = 406; raumWand(c, 'wohn', '#dba887', '#cf9673'); fenster(c, 'wohn', T); dielen(c, 16, 292, b);
+  heizkoerper(c, 'wohn', 190, b - 33, 24, 25); rr(c, 189, b - 80, 27, 3, 1, '#7e5236');
+  if (S.hat.musik) { const l = S.musik.v > 0, w = l ? Math.sin(S.t * 20) * .5 : 0; rr(c, 190, b - 94, 25, 14, 2.5, '#33383c'); kreis(c, 196, b - 87, 4 + w, '#5c6469'); kreis(c, 209, b - 87, 4 + w, '#5c6469'); kreis(c, 202.5, b - 87, 1.2, l ? '#7fc07a' : '#888'); }
+  else { [['#b8573a', 11], ['#7f9a78', 13], ['#54788a', 10], ['#d9a441', 12]].forEach(([f, h], i) => rr(c, 192 + i * 5, b - 80 - h, 4, h, .6, f)); }
   c.fillStyle = '#7f9a78'; rr(c, 60, b - 4, 110, 4, 2, '#8da384');
   // Pflanze
   c.save(); c.translate(72, b); [[-14, -52], [-7, -62], [3, -66], [11, -56], [16, -46], [-17, -38]].forEach(([x, y], i) => { linie(c, [[0, -18], [x * .5, y * .7]], 1.4, '#5c7a52'); c.beginPath(); c.ellipse(x * .8, y, 5, 10, x / 22, 0, 7); c.fillStyle = i % 2 ? '#6d9062' : '#557a4e'; c.fill(); }); c.beginPath(); c.moveTo(-10, -19); c.lineTo(10, -19); c.lineTo(7, -3); c.lineTo(-7, -3); c.closePath(); c.fillStyle = '#b8573a'; c.fill(); rr(c, -11, -22, 22, 5, 2, '#c96a48'); c.restore();
   // TV-Bank
   rr(c, 19, b - 24, 36, 21, 2, '#8a5a3a'); rr(c, 21, b - 21, 15, 15, 1.5, '#a8744d'); rr(c, 38, b - 21, 15, 15, 1.5, '#a8744d'); rr(c, 42, b - 63, 5, 36, 1.5, '#2b2e31'); c.fillStyle = '#2b2e31'; c.fillRect(38, b - 27, 11, 3);
-  if (aktId() === 'tv') { c.fillStyle = ['#a6d3e6', '#e6c5a6', '#b7a6e6'][Math.floor(S.t / 2) % 3]; c.fillRect(46.4, b - 61, 1.8, 32); }
+  if (S.tv.an) { c.fillStyle = ['#a6d3e6', '#e6c5a6', '#b7a6e6'][Math.floor(S.t / 2) % 3]; c.fillRect(46.4, b - 61, 1.8, 32); }
   // Sofa
   schatten(c, 122, b - 1, 40); rr(c, 90, b - 48, 62, 32, 8, '#c79a4b'); rr(c, 86, b - 26, 70, 16, 5, '#d8ad5c'); rr(c, 82, b - 36, 11, 29, 5, '#bd8f42'); rr(c, 149, b - 36, 11, 29, 5, '#bd8f42'); rr(c, 96, b - 42, 15, 15, 4, '#7f9a78'); c.fillStyle = '#6f472e'; c.fillRect(88, b - 7, 4, 5); c.fillRect(150, b - 7, 4, 5);
   // Haustür, Gitarre an der Wand
   rr(c, 158, b - 88, 27, 85, 2, '#7e5236'); rr(c, 160.500, b - 85.500, 22, 82, 1.5, '#7f9a78'); rr(c, 164, b - 80, 15, 24, 2, '#cfe0df'); rr(c, 164, b - 48, 15, 34, 1.5, '#728c6c'); kreis(c, 164, b - 43, 1.6, '#f0dcb0');
   if (aktId() !== 'gitarre') gitarre(c, 38, b - 96, -.1);
   if (S.hat.laut) { rr(c, 22, b - 33, 9, 10, 3, '#4b5156'); kreis(c, 26.500, b - 28, 2.6, '#8fb9cc'); }
-  if (S.hat.keller) { rr(c, 202, b - 4, 28, 4, 1, '#6f472e'); c.fillStyle = '#d9b98a'; c.fillRect(213, b - 3, 6, 1.4); }
+  if (S.hat.keller) { rr(c, 236, b - 4, 28, 4, 1, '#6f472e'); c.fillStyle = '#d9b98a'; c.fillRect(247, b - 3, 6, 1.4); }
   // Treppe
-  const n = 9; for (let i = 0; i < n; i++) { const x = TREPPE.u + 4 + i * 5, y = b - 4 - i * 19.4; c.fillStyle = '#7e5236'; c.fillRect(x, y - 3, 13, 3); c.fillStyle = 'rgba(90,55,35,.28)'; c.fillRect(x + 1, y, 11, i ? 16 : 3); }
-  linie(c, [[186, b - 34], [229, b - 170]], 2, '#6f472e');
+  c.save(); c.translate(34, 0); const n = 9; for (let i = 0; i < n; i++) { const x = 188 + i * 5, y = b - 4 - i * 19.4; c.fillStyle = '#7e5236'; c.fillRect(x, y - 3, 13, 3); c.fillStyle = 'rgba(90,55,35,.28)'; c.fillRect(x + 1, y, 11, i ? 16 : 3); }
+  linie(c, [[186, b - 34], [229, b - 170]], 2, '#6f472e'); c.restore();
 }
 function gitarre(c, x, y, rot) { c.save(); c.translate(x, y); c.rotate(rot); kreis(c, 0, 0, 8, '#a8622f'); kreis(c, 0, -10, 6, '#a8622f'); kreis(c, 0, -5, 2.6, '#4a2a18'); c.fillStyle = '#5b3825'; c.fillRect(-1.5, -40, 3, 34); c.fillRect(-3, -45, 6, 7); c.restore(); }
 function moebelKueche(c, T) {
-  const b = 406; raumWand(c, 'kueche', '#efdfc1', '#e4d0ab'); c.fillStyle = '#c9d2bb'; c.fillRect(312, b - 66, 112, 24); fenster(c, 'kueche', T); c.fillStyle = '#c08a62'; c.fillRect(258, b - 4, 166, 6); c.fillStyle = 'rgba(90,50,30,.25)'; for (let x = 270; x < 424; x += 18) c.fillRect(x, b - 4, 1, 6);
+  const b = 406; raumWand(c, 'kueche', '#efdfc1', '#e4d0ab'); c.save(); c.translate(42, 0); c.fillStyle = '#c9d2bb'; c.fillRect(312, b - 66, 112, 24); c.translate(-42, 0); fenster(c, 'kueche', T); c.translate(42, 0); heizkoerper(c, 'kueche', 278, b - 33, 28, 25); c.fillStyle = '#c08a62'; c.fillRect(258, b - 4, 166, 6); c.fillStyle = 'rgba(90,50,30,.25)'; for (let x = 270; x < 424; x += 18) c.fillRect(x, b - 4, 1, 6);
   // Bistrotisch
   schatten(c, 294, b - 1, 14); rr(c, 286, b - 32, 26, 3, 1.5, '#8a5a3a'); c.fillStyle = '#6f472e'; c.fillRect(298, b - 30, 2.5, 26); rr(c, 292, b - 5, 14, 2.5, 1, '#6f472e'); rr(c, 273, b - 20, 16, 3, 1.5, '#b8573a'); c.fillStyle = '#6f472e'; c.fillRect(275, b - 17, 2, 14); c.fillRect(285, b - 17, 2, 14);
   const id = aktId(); if (id === 'essen') { rr(c, 293, b - 35, 14, 3, 1.5, '#fff8ea'); c.fillStyle = '#d08a4e'; c.beginPath(); c.ellipse(300, b - 35, 5, 3, 0, Math.PI, 0); c.fill(); } if (id === 'kaffeetrinken') tasse(c, 296, b - 39, true);
@@ -136,33 +150,33 @@ function moebelKueche(c, T) {
   // Geschirrstapel
   const gs = Math.ceil(S.H.geschirr / 14); for (let i = 0; i < gs; i++) rr(c, 319 + i % 2, b - 45 - i * 2.6, 13, 2, 1, i % 3 ? '#fffaf0' : '#8fb9cc'); if (S.H.geschirr > 45) tasse(c, 326, b - 52 - gs * 2.6, false, .8);
   // Regal
-  rr(c, 362, b - 104, 28, 3, 1, '#8a5a3a'); rr(c, 365, b - 113, 5, 9, 1, '#b8573a'); rr(c, 372, b - 111, 5, 7, 1, '#fff5e0'); rr(c, 379, b - 114, 6, 10, 1, '#54788a');
+  rr(c, 362, b - 104, 28, 3, 1, '#8a5a3a'); rr(c, 365, b - 113, 5, 9, 1, '#b8573a'); rr(c, 372, b - 111, 5, 7, 1, '#fff5e0'); rr(c, 379, b - 114, 6, 10, 1, '#54788a'); c.restore();
 }
 function tasse(c, x, y, heiss, s = 1) { c.save(); c.translate(x, y); c.scale(s, s); rr(c, -4, 0, 8, 7, 2, '#fffaf0'); c.beginPath(); c.arc(4.5, 3, 2.3, 0, 7); c.lineWidth = 1.2; c.strokeStyle = '#fffaf0'; c.stroke(); c.fillStyle = '#5b3a26'; c.fillRect(-3, .4, 6, 1.4); if (heiss) for (let i = 0; i < 2; i++) kreis(c, -1 + i * 3, -3 - (S.t * 5 + i * 4) % 9, 1.3, 'rgba(255,255,255,.55)'); c.restore(); }
 
 function moebelKeller(c) {
-  const b = 514, y = 414; c.fillStyle = '#a89c90'; c.fillRect(16, y, 408, 100); c.strokeStyle = 'rgba(80,66,56,.28)'; c.lineWidth = .8; for (let i = 0; i < 7; i++) { const yy = y + 10 + i * 13; c.beginPath(); c.moveTo(16, yy); c.lineTo(424, yy); c.stroke(); for (let x = 16 + (i % 2) * 14; x < 424; x += 28) { c.beginPath(); c.moveTo(x, yy); c.lineTo(x, yy + 13); c.stroke(); } }
-  c.fillStyle = '#85796e'; c.fillRect(16, b - 4, 408, 6);
+  const b = 514, y = 414; c.fillStyle = '#a89c90'; c.fillRect(16, y, 450, 100); c.strokeStyle = 'rgba(80,66,56,.28)'; c.lineWidth = .8; for (let i = 0; i < 7; i++) { const yy = y + 10 + i * 13; c.beginPath(); c.moveTo(16, yy); c.lineTo(466, yy); c.stroke(); for (let x = 16 + (i % 2) * 14; x < 466; x += 28) { c.beginPath(); c.moveTo(x, yy); c.lineTo(x, yy + 13); c.stroke(); } }
+  c.fillStyle = '#85796e'; c.fillRect(16, b - 4, 450, 6);
   // Heizkessel, Regal links
   rr(c, 26, b - 74, 30, 70, 5, '#c96a48'); rr(c, 31, b - 66, 20, 10, 2, '#f1e4cf'); linie(c, [[36, b - 74], [36, y + 2]], 4, '#8b8f90'); linie(c, [[46, b - 74], [46, y + 8], [120, y + 8]], 3, '#b5763f');
   rr(c, 74, b - 72, 74, 3, 1, '#7e5236'); rr(c, 74, b - 40, 74, 3, 1, '#7e5236'); c.fillStyle = '#7e5236'; c.fillRect(74, b - 72, 3, 68); c.fillRect(145, b - 72, 3, 68); rr(c, 80, b - 56, 22, 16, 1, '#c79a6a'); rr(c, 106, b - 52, 18, 12, 1, '#b88a5a'); rr(c, 128, b - 58, 7, 18, 2, '#7f9a78'); rr(c, 137, b - 55, 6, 15, 2, '#54788a'); rr(c, 82, b - 84, 8, 12, 2, '#b8573a'); rr(c, 94, b - 82, 8, 10, 2, '#d9a441'); rr(c, 84, b - 22, 30, 18, 2, '#54788a'); rr(c, 118, b - 18, 24, 14, 2, '#b88a5a');
-  // Falttisch
+  c.save(); c.translate(34, 0); // Falttisch
   rr(c, 226, b - 34, 52, 4, 1.5, '#a5714a'); c.fillStyle = '#7e5236'; c.fillRect(230, b - 30, 3, 26); c.fillRect(271, b - 30, 3, 26); if (aktId() === 'falten') for (let i = 0; i < 4; i++) rr(c, 256, b - 38 - i * 4, 17, 3.6, 1.5, ['#b8573a', '#e9dcc4', '#54788a', '#d9a441'][i]);
-  // Maschinen
+  c.translate(8, 0); // Maschinen
   [['wm', 304], ['tr', 340]].forEach(([g, x]) => { const G = S.H[g], an = G.st === 'laeuft', z = an && g === 'wm' && S.t - G.t > 75 ? Math.sin(S.t * 40) * 1.2 : 0; rr(c, x + z, b - 44, 32, 40, 3, S.hat[g] ? '#f1ece2' : '#d9d0c1'); rr(c, x + 3 + z, b - 41, 26, 6, 1.5, '#b7b2a8'); kreis(c, x + 25 + z, b - 38, 1.6, an ? '#e4a13a' : G.st === 'fertig' ? '#7fc07a' : G.st === 'voll' ? '#8fb9cc' : '#777'); kreis(c, x + 16 + z, b - 20, 11, '#8b8f90'); kreis(c, x + 16 + z, b - 20, 8.5, g === 'wm' && an ? '#8fb9cc' : '#3d4448'); if (G.st !== 'leer') for (let i = 0; i < 3; i++) { const a = (an ? S.t * 7 : 1) + i * 2.1; kreis(c, x + 16 + z + Math.cos(a) * 4, b - 19 + Math.sin(a) * 4, 3, ['#b8573a', '#e9dcc4', '#d9a441'][i]); } });
   linie(c, [[384, y + 26], [420, y + 26]], 1, '#e9dcc4'); rr(c, 388, y + 26, 9, 14, 1, '#b8573a'); rr(c, 401, y + 26, 7, 10, 1, '#e9dcc4'); rr(c, 411, y + 26, 5, 12, 2, '#54788a'); rr(c, 386, b - 26, 30, 22, 3, '#7f9a78');
-  // Kellertreppe
-  for (let i = 0; i < 7; i++) { const x = TREPPE.u + 4 + i * 6, yy = b - 4 - i * 14.5; c.fillStyle = '#7e5236'; c.fillRect(x, yy - 3, 13, 3); } linie(c, [[186, b - 30], [228, y + 4]], 2, '#6f472e');
+  c.translate(-8, 0); // Kellertreppe
+  for (let i = 0; i < 7; i++) { const x = 188 + i * 6, yy = b - 4 - i * 14.5; c.fillStyle = '#7e5236'; c.fillRect(x, yy - 3, 13, 3); } linie(c, [[186, b - 30], [228, y + 4]], 2, '#6f472e'); c.restore();
 }
 function staub(c) { // Flusen
-  const n = Math.floor(Math.max(0, S.H.staub - 12) / 4); c.fillStyle = 'rgba(95,85,78,.55)'; for (let i = 0; i < n; i++) { const f = i % 2, x = 24 + (i * 83.7) % 390; if (x > 246 && x < 262) continue; c.beginPath(); c.ellipse(x, BODEN[f] - 5.5, 3 + i % 3, 1.8 + i % 2 * .6, 0, 0, 7); c.fill(); }
+  const n = Math.floor(Math.max(0, S.H.staub - 12) / 4); c.fillStyle = 'rgba(95,85,78,.55)'; for (let i = 0; i < n; i++) { const f = i % 2, x = 24 + (i * 83.7) % 434; if ((x > 286 && x < 306) || (!f && x > 200 && x < 220)) continue; c.beginPath(); c.ellipse(x, BODEN[f] - 5.5, 3 + i % 3, 1.8 + i % 2 * .6, 0, 0, 7); c.fill(); }
 }
 function roboter(c) {
   if (!S.hat.robo) return; const R = S.H.robo, faehrt = R.st === 'laeuft', o = faehrt ? roboOrt() : null;
   [1, 0].forEach(f => { let x = f ? 64 : 146, dir = 1; if (f === 0) x = 52; if (o && o.f === f) { x = o.x; dir = o.dir; } if (R.st === 'klemmt' && f) x = R.x || 120; const y = BODEN[f] - 4; rr(c, x - 9, y - 6, 18, 6, 3, '#33383c'); rr(c, x - 4, y - 8, 8, 3, 1.5, '#5c6469'); kreis(c, x + dir * 6, y - 3.500, 1.2, R.st === 'klemmt' && f ? '#e4572e' : '#7fc07a'); if (R.st === 'klemmt' && f) linie(c, [[x + 8, y - 2], [x + 14, y - 5], [x + 17, y - 1]], 3, '#d9a441'); });
 }
 function tonnen(c) {
-  let i = 0; Object.keys(TONNEN).forEach(a => { const o = S.H.tonne[a]; if (!o.draus) return; const x = 436 + (i % 2) * 17, y = 410 - Math.floor(i / 2) * 4; i++; rr(c, x, y - 22, 14, 21, 2, '#4a4f53'); rr(c, x - 1, y - 25, 16, 4, 1.5, TONNEN[a][1]); kreis(c, x + 3, y - 1, 2, '#222'); kreis(c, x + 11, y - 1, 2, '#222'); });
+  let i = 0; Object.keys(TONNEN).forEach(a => { const o = S.H.tonne[a]; if (!o.draus) return; const x = 478 + (i % 2) * 17, y = 410 - Math.floor(i / 2) * 4; i++; rr(c, x, y - 22, 14, 21, 2, '#4a4f53'); rr(c, x - 1, y - 25, 16, 4, 1.5, TONNEN[a][1]); kreis(c, x + 3, y - 1, 2, '#222'); kreis(c, x + 11, y - 1, 2, '#222'); });
 }
 
 /* ---------- Figur ---------- */
@@ -219,23 +233,29 @@ function zeichneFigur(c) {
 const BLASE = { klo: '🚽', schlafen: '💤', dusche: '🚿', lesen: '📖', tv: '📺', gitarre: '🎵', sport: '💪', arbeiten: '💻', kochen: '🍲', essen: '🍽️', kaffeetrinken: '☕', haare: '✂️', rasieren: '🪒', aufraeumen: '🧹', pflanzen: '💧', waschladen: '🧺', umladen: '🧺', falten: '👕', schauen: '👀', spuelen: '🧽', einraeumen: '🍽️', ausraeumen: '🍽️', saugen: '🧹', befreien: '🧦' };
 function blase(c) {
   if (draussen()) return; const f = S.f, s = f.plan[0]; let e = '';
-  if (f.wedel) e = '❗'; else if (s && s.k === 'schalt') e = '💡'; else if (s && s.k === 'kurbel') e = '🪟'; else if (f.b.blase < 18 && aktId() !== 'klo') e = '🚽'; else if (f.b.satt < 15) e = '🍔'; else e = BLASE[aktId()] || '';
+  if (f.wedel) e = '❗'; else if (s && s.k === 'schalt') e = '💡'; else if (s && (s.k === 'kurbel' || s.k === 'fenster')) e = '🪟'; else if (s && s.k === 'dreh') e = '🌡️'; else if (f.b.blase < 18 && aktId() !== 'klo') e = '🚽'; else if (f.b.satt < 15) e = '🍔'; else if (!schlaeft() && S.temp[raumVon()] < 16) e = '🥶'; else if (!schlaeft() && S.temp[raumVon()] > 27.5) e = '🥵'; else e = BLASE[aktId()] || '';
   if (!e) return; let { x, y } = figOrt(); y -= 84; if (aktId() === 'schlafen') { x = 92; y = 168; }
   x += 15; rr(c, x - 9, y - 9, 19, 18, 8, 'rgba(255,250,238,.95)'); c.beginPath(); c.moveTo(x - 7, y + 6); c.lineTo(x - 11, y + 12); c.lineTo(x - 1, y + 8); c.fillStyle = 'rgba(255,250,238,.95)'; c.fill(); c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3a2a25'; c.fillText(e, x + .5, y + .8);
 }
+
+function grade(c) { // Temperaturanzeige am Thermostat
+  c.font = '700 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  WARM.forEach(r => { if (!S.hat['therm_' + r]) return; const T = S.temp[r], x = r === 'schlaf' ? 182 : r === 'wohn' ? 226 : 448, y = deckeY(r) + (r === 'schlaf' || r === 'wohn' ? 12 : 26); rr(c, x - 15, y - 7, 30, 14, 5, 'rgba(35,38,42,.82)'); c.fillStyle = T < 17 ? '#9fcbe0' : T > 25 ? '#ec8068' : '#f1ebe0'; c.fillText(T.toFixed(1).replace('.', ',') + '°', x, y + .5); });
+}
+function noten(c) { if (!S.musik.v) return; c.font = (S.musik.v >= 90 ? 15 : 11) + 'px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff3c9'; sicht().forEach((r, k) => { if (!hoerbar(r)) return; const R = RAUM[r]; for (let i = 0; i < 2; i++) { const q = (S.t * 7 + i * 23 + k * 9) % 46; c.globalAlpha = 1 - q / 46; c.fillText(i ? '♫' : '♪', R.x1 - 26 - i * 14, BODEN[R.f] - 92 - q); } }); c.globalAlpha = 1; }
 
 /* ---------- Licht ---------- */
 function lichtSchicht() {
   lx.setTransform(1, 0, 0, 1, 0, 0); lx.clearRect(0, 0, lay.width, lay.height); lx.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * cv._ox, DPR * cv._oy);
   sicht().forEach(r => {
-    const R = RAUM[r], y = deckeY(r), H = raumH(r) + 6, w = R.x1 - R.x0, d = 1 - tagImRaum(r), v = lampeV(r); lx.save(); lx.beginPath(); lx.rect(R.x0, y, w, H); lx.clip();
+    const R = RAUM[r], y = deckeY(r), H = raumH(r) + 6, w = R.x1 - R.x0, d = (1 - tagImRaum(r)) * (r === 'flur' && tageslicht() > .4 ? .72 : 1), v = lampeV(r); lx.save(); lx.beginPath(); lx.rect(R.x0, y, w, H); lx.clip();
     lx.globalCompositeOperation = 'source-over'; lx.fillStyle = 'rgba(17,20,46,' + (.8 * d) + ')'; lx.fillRect(R.x0, y, w, H);
     lx.globalCompositeOperation = 'destination-out'; const loch = (x, yy, rad, a) => { const g = lx.createRadialGradient(x, yy, 2, x, yy, rad); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(.55, 'rgba(0,0,0,' + a * .82 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); lx.fillStyle = g; lx.fillRect(R.x0, y, w, H); };
     if (v) loch(R.lampe, y + 40, v >= 100 ? 290 : v >= 40 ? 215 : 135, v >= 100 ? 1 : v >= 40 ? .85 : .6);
-    if (r === 'wohn' && aktId() === 'tv') loch(52, y + 124, 110, .55); if (r === 'schlaf' && aktId() === 'arbeiten') loch(174, y + 116, 60, .5);
+    if (r === 'wohn' && S.tv.an) loch(52, y + 124, 110, .55); if (r === 'schlaf' && aktId() === 'arbeiten') loch(174, y + 116, 60, .5);
     lx.restore();
   });
-  [['schlaf', 'bad'], ['wohn', 'kueche']].forEach(([a, b], i) => { const d = 1 - Math.max(helligkeit(a), helligkeit(b)) * .9; lx.fillStyle = 'rgba(17,20,46,' + .8 * d + ')'; lx.fillRect(250, BODEN[i] - 86, 8, 88); });
+  TUEREN.forEach(([a, b, i, tx]) => { const d = 1 - Math.max(helligkeit(a), helligkeit(b)) * .9; lx.fillStyle = 'rgba(17,20,46,' + .8 * d + ')'; lx.fillRect(tx, BODEN[i] - 86, 8, 88); });
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(lay, 0, 0); cx.restore();
   sicht().forEach(r => {
     const R = RAUM[r], y = deckeY(r), v = lampeV(r); if (!v) return; const d = 1 - tagImRaum(r) * .8, k = v >= 100 ? 1 : v >= 40 ? .7 : .45;
@@ -247,12 +267,12 @@ function zeichne() {
   if (!cv.width) return; const T = tageslicht(), c = cx; c.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * cv._ox, DPR * cv._oy);
   const w0 = -cv._ox / SC, w1 = WELT.w + cv._ox / SC, y0 = -cv._oy / SC; himmel(c, T, w0, w1, y0);
   // Haus
-  c.fillStyle = 'rgba(20,15,10,.25)'; c.beginPath(); c.ellipse(220, 414, 224, 7, 0, 0, 7); c.fill();
-  rr(c, 336, 14, 20, 34, 2, '#7c4a38'); rr(c, 333, 11, 26, 6, 2, '#5d463a');
-  c.beginPath(); c.moveTo(0, 52); c.lineTo(34, 24); c.lineTo(406, 24); c.lineTo(440, 52); c.closePath(); c.fillStyle = mix('#54302a', '#8d4a36', T); c.fill(); c.fillStyle = 'rgba(0,0,0,.14)'; for (let i = 0; i < 3; i++) c.fillRect(30 - i * 11 + 4, 31 + i * 7, 372 + i * 22, 1.3);
-  rr(c, 8, 48, 424, S.hat.keller ? 474 : 364, 4, mix('#4a3c36', '#6d5549', T)); 
-  moebelSchlaf(c, T); moebelBad(c, T); moebelWohn(c, T); moebelKueche(c, T); if (S.hat.keller) moebelKeller(c); staub(c); sicht().forEach(r => { lampe(c, r); schalterUndMelder(c, r); });
-  [0, 1].forEach(f => { const b = BODEN[f]; c.fillStyle = f ? '#e4c39e' : '#cbbf9f'; c.fillRect(250, b - 86, 8, 82); c.fillStyle = f ? '#c08a62' : '#a5714a'; c.fillRect(250, b - 4, 8, 6); c.fillStyle = '#8a5a3a'; c.fillRect(248, b - 89, 12, 3); });
+  c.fillStyle = 'rgba(20,15,10,.25)'; c.beginPath(); c.ellipse(241, 414, 245, 7, 0, 0, 7); c.fill();
+  rr(c, 378, 14, 20, 34, 2, '#7c4a38'); rr(c, 375, 11, 26, 6, 2, '#5d463a');
+  c.beginPath(); c.moveTo(0, 52); c.lineTo(34, 24); c.lineTo(448, 24); c.lineTo(482, 52); c.closePath(); c.fillStyle = mix('#54302a', '#8d4a36', T); c.fill(); c.fillStyle = 'rgba(0,0,0,.14)'; for (let i = 0; i < 3; i++) c.fillRect(30 - i * 11 + 4, 31 + i * 7, 414 + i * 22, 1.3);
+  rr(c, 8, 48, 466, S.hat.keller ? 474 : 364, 4, mix('#4a3c36', '#6d5549', T)); 
+  moebelSchlaf(c, T); moebelFlur(c); moebelBad(c, T); moebelWohn(c, T); moebelKueche(c, T); if (S.hat.keller) moebelKeller(c); staub(c); sicht().forEach(r => { lampe(c, r); schalterUndMelder(c, r); });
+  TUEREN.forEach(([, , f, tx]) => { const b = BODEN[f]; c.fillStyle = f ? '#e4c39e' : '#cbbf9f'; c.fillRect(tx, b - 86, 8, 82); c.fillStyle = f ? '#c08a62' : '#a5714a'; c.fillRect(tx, b - 4, 8, 6); c.fillStyle = '#8a5a3a'; c.fillRect(tx - 2, b - 89, 12, 3); });
   roboter(c); tonnen(c); zeichneFigur(c); if (schlaeft()) decke(c, true); duschglas(c);
-  lichtSchicht(); blase(c);
+  lichtSchicht(); grade(c); noten(c); blase(c);
 }

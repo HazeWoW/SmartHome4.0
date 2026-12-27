@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.1';
+const VERSION = '1.2';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {
@@ -23,6 +23,12 @@ const CFG_STD = {
   vergessen: 45,      // % : vergisst die Tonne ohne Erinnerung
   socke: 40,          // % : Saugroboter frisst Socke bei vollem Wäschekorb
   abhol: { bio: 1, gelb: 2, rest: 3, papier: 4 }, // Abholtag (0 = Montag)
+  klima: 9,           // °C Jahresmittel draußen
+  tWohn: 20.5,        // Wunschtemperatur wach
+  tSchlaf: 17,        // Wunschtemperatur nachts
+  tBad: 22,           // Wunschtemperatur beim Duschen
+  heizkraft: 100,     // % Heizleistung
+  fensterVergessen: 35, // % : vergisst ein offenes Fenster
   wecker: 420,        // Minuten ab Mitternacht (420 = 07:00)
   bett: 1350,         // 1350 = 22:30
   stopp: true,        // Vorspulen stoppt bei Panne / dringendem Bedürfnis
@@ -46,49 +52,57 @@ const CFG_FELDER = [
   ['staubTag', 'Staub pro Tag (%)', 0, 100, 1],
   ['muellTag', 'Müll je Tonne pro Tag (%)', 0, 50, 1],
   ['vergessen', 'Tonne vergessen ohne Erinnerung (%)', 0, 100, 1],
-  ['socke', 'Roboter frisst Socke (%)', 0, 100, 1]
+  ['socke', 'Roboter frisst Socke (%)', 0, 100, 1],
+  ['klima', 'Jahresmittel draußen (°C)', -20, 35, 1],
+  ['tWohn', 'Wunschtemperatur wach (°C)', 15, 28, 0.5],
+  ['tSchlaf', 'Wunschtemperatur nachts (°C)', 12, 26, 0.5],
+  ['tBad', 'Wunschtemperatur Duschen (°C)', 15, 28, 0.5],
+  ['heizkraft', 'Heizleistung (%)', 20, 300, 5],
+  ['fensterVergessen', 'Fenster vergessen (%)', 0, 100, 1]
 ];
 /* ===== ENDE HIER ANPASSEN ===== */
 
 const RAUM = {
-  schlaf: { name: 'Schlafzimmer', im: 'im Schlafzimmer', f: 0, x0: 16, x1: 250, win: [76, 130], sw: 238, lampe: 150 },
-  bad:    { name: 'Bad',          im: 'im Bad',          f: 0, x0: 258, x1: 424, win: [326, 360], sw: 268, lampe: 306 },
-  wohn:   { name: 'Wohnzimmer',   im: 'im Wohnzimmer',   f: 1, x0: 16, x1: 250, win: [92, 150], sw: 238, lampe: 122 },
-  kueche: { name: 'Küche',        im: 'in der Küche',    f: 1, x0: 258, x1: 424, win: [306, 352], sw: 268, lampe: 296 },
-  keller: { name: 'Keller',       im: 'im Keller',       f: 2, x0: 16, x1: 424, sw: 176, lampe: 290 }
+  schlaf: { name: 'Schlafzimmer', im: 'im Schlafzimmer', f: 0, x0: 16, x1: 206, win: [76, 130], sw: 201, lampe: 142, heiz: 170 },
+  flur:   { name: 'Flur',         im: 'im Flur',         f: 0, x0: 214, x1: 292, sw: 286, lampe: 253 },
+  bad:    { name: 'Bad',          im: 'im Bad',          f: 0, x0: 300, x1: 466, win: [368, 402], sw: 310, lampe: 348, heiz: 358 },
+  wohn:   { name: 'Wohnzimmer',   im: 'im Wohnzimmer',   f: 1, x0: 16, x1: 292, win: [92, 150], sw: 284, lampe: 140, heiz: 202 },
+  kueche: { name: 'Küche',        im: 'in der Küche',    f: 1, x0: 300, x1: 466, win: [348, 394], sw: 310, lampe: 338, heiz: 330 },
+  keller: { name: 'Keller',       im: 'im Keller',       f: 2, x0: 16, x1: 466, sw: 210, lampe: 326 }
 };
 const RAEUME = Object.keys(RAUM);
 const BODEN = [226, 406, 514];
 const TUER = 171; // Haustür im Wohnzimmer
-const TREPPE = { u: 184, o: 228 };
+const TREPPE = { u: 218, o: 262 };
+const WARM = RAEUME.filter(r => RAUM[r].heiz); // Räume mit Heizkörper und Fenster
 
 /* still = Bewegungsmelder sieht kaum etwas; frei = zählt als Freizeit; licht = nötige Helligkeit */
 const AKT = {
   schlafen:     { raum: 'schlaf', x: 96,  dur: 9999, licht: 0, still: 1, pose: 'liegt', text: 'schläft' },
   umziehen:     { raum: 'schlaf', x: 36,  dur: 6,  licht: .28, text: 'zieht sich um' },
   arbeiten:     { raum: 'schlaf', x: 166, dur: 50, licht: .45, still: 1, pose: 'sitzt', text: 'arbeitet im Homeoffice' },
-  klo:          { raum: 'bad', x: 341, dur: 6,  licht: .28, still: 1, pose: 'sitzt', text: 'sitzt auf dem Klo' },
-  dusche:       { raum: 'bad', x: 396, dur: 12, licht: .28, still: 2, pose: 'dusche', text: 'duscht' },
-  zaehne:       { raum: 'bad', x: 296, dur: 4,  licht: .28, text: 'putzt Zähne' },
-  rasieren:     { raum: 'bad', x: 296, dur: 10, licht: .45, text: 'rasiert sich' },
-  haare:        { raum: 'bad', x: 296, dur: 20, licht: .45, text: 'schneidet sich die Haare' },
-  kochen:       { raum: 'kueche', x: 342, dur: 25, licht: .45, text: 'kocht' },
-  fruehstueck:  { raum: 'kueche', x: 326, dur: 8,  licht: .4, text: 'macht Frühstück' },
-  essen:        { raum: 'kueche', x: 282, dur: 15, licht: .28, still: 1, pose: 'sitzt', text: 'isst' },
-  kaffeekochen: { raum: 'kueche', x: 372, dur: 10, licht: .28, text: 'kocht Kaffee von Hand' },
-  kaffeetrinken:{ raum: 'kueche', x: 282, dur: 10, licht: .28, still: 1, pose: 'sitzt', text: 'trinkt Kaffee' },
+  klo:          { raum: 'bad', x: 383, dur: 6,  licht: .28, still: 1, pose: 'sitzt', text: 'sitzt auf dem Klo' },
+  dusche:       { raum: 'bad', x: 438, dur: 12, licht: .28, still: 2, pose: 'dusche', text: 'duscht' },
+  zaehne:       { raum: 'bad', x: 338, dur: 4,  licht: .28, text: 'putzt Zähne' },
+  rasieren:     { raum: 'bad', x: 338, dur: 10, licht: .45, text: 'rasiert sich' },
+  haare:        { raum: 'bad', x: 338, dur: 20, licht: .45, text: 'schneidet sich die Haare' },
+  kochen:       { raum: 'kueche', x: 384, dur: 25, licht: .45, text: 'kocht' },
+  fruehstueck:  { raum: 'kueche', x: 368, dur: 8,  licht: .4, text: 'macht Frühstück' },
+  essen:        { raum: 'kueche', x: 324, dur: 15, licht: .28, still: 1, pose: 'sitzt', text: 'isst' },
+  kaffeekochen: { raum: 'kueche', x: 414, dur: 10, licht: .28, text: 'kocht Kaffee von Hand' },
+  kaffeetrinken:{ raum: 'kueche', x: 324, dur: 10, licht: .28, still: 1, pose: 'sitzt', text: 'trinkt Kaffee' },
   aufraeumen:   { raum: 'wohn', x: 160, dur: 40, licht: .4, text: 'räumt auf' },
   lesen:        { raum: 'wohn', x: 134, dur: 40, licht: .45, still: 1, pose: 'sitzt', frei: 1, text: 'liest ein Buch' },
   tv:           { raum: 'wohn', x: 108, dur: 45, licht: 0, still: 1, pose: 'sitzt', frei: 1, text: 'schaut eine Serie' },
-  sport:        { raum: 'wohn', x: 170, dur: 25, licht: .28, frei: 1, text: 'macht Sport' },
+  sport:        { raum: 'wohn', x: 196, dur: 25, licht: .28, frei: 1, text: 'macht Sport' },
   gitarre:      { raum: 'wohn', x: 108, dur: 30, licht: .28, pose: 'sitzt', frei: 1, text: 'spielt Gitarre' },
-  waschladen:   { raum: 'keller', x: 318, dur: 8,  licht: .28, text: 'füllt die Waschmaschine' },
-  umladen:      { raum: 'keller', x: 344, dur: 7,  licht: .28, text: 'räumt Wäsche in den Trockner' },
-  falten:       { raum: 'keller', x: 246, dur: 20, licht: .4,  text: 'legt Wäsche zusammen' },
-  schauen:      { raum: 'keller', x: 318, dur: 2,  licht: .28, text: 'sieht nach der Wäsche' },
-  spuelen:      { raum: 'kueche', x: 322, dur: 20, licht: .28, text: 'spült von Hand ab' },
-  einraeumen:   { raum: 'kueche', x: 326, dur: 5,  licht: .28, text: 'räumt die Spülmaschine ein' },
-  ausraeumen:   { raum: 'kueche', x: 326, dur: 6,  licht: .28, text: 'räumt die Spülmaschine aus' },
+  waschladen:   { raum: 'keller', x: 360, dur: 8,  licht: .28, text: 'füllt die Waschmaschine' },
+  umladen:      { raum: 'keller', x: 386, dur: 7,  licht: .28, text: 'räumt Wäsche in den Trockner' },
+  falten:       { raum: 'keller', x: 280, dur: 20, licht: .4,  text: 'legt Wäsche zusammen' },
+  schauen:      { raum: 'keller', x: 360, dur: 2,  licht: .28, text: 'sieht nach der Wäsche' },
+  spuelen:      { raum: 'kueche', x: 364, dur: 20, licht: .28, text: 'spült von Hand ab' },
+  einraeumen:   { raum: 'kueche', x: 368, dur: 5,  licht: .28, text: 'räumt die Spülmaschine ein' },
+  ausraeumen:   { raum: 'kueche', x: 368, dur: 6,  licht: .28, text: 'räumt die Spülmaschine aus' },
   saugen:       { raum: 'wohn', x: 130, dur: 35, licht: .28, text: 'saugt Staub' },
   befreien:     { raum: 'wohn', x: 120, dur: 5,  licht: .28, text: 'zieht eine Socke aus dem Roboter' },
   pflanzen:     { raum: 'wohn', x: 72,  dur: 10, licht: .28, frei: 1, text: 'gießt die Pflanze' }
@@ -97,7 +111,8 @@ const BEFEHLE = [
   ['klo', '🚽', 'Aufs Klo'], ['dusche', '🚿', 'Duschen'], ['kochen', '🍲', 'Kochen'], ['kaffee', '☕', 'Kaffee'],
   ['schlafen', '🛏️', 'Schlafen'], ['lesen', '📖', 'Lesen'], ['tv', '📺', 'Serie'], ['sport', '🏋️', 'Sport'],
   ['gitarre', '🎸', 'Gitarre'], ['rasieren', '🪒', 'Rasieren'], ['haare', '✂️', 'Haare schneiden'], ['zaehne', '🪥', 'Zähne putzen'],
-  ['waesche', '🧺', 'Wäsche'], ['abwasch', '🍽️', 'Abwasch'], ['saugen', '🧹', 'Staubsaugen']
+  ['waesche', '🧺', 'Wäsche'], ['abwasch', '🍽️', 'Abwasch'], ['saugen', '🧹', 'Staubsaugen'],
+  ['fenster', '🪟', 'Fenster zu']
 ];
 
 /* Shop: neue Geräte einfach als Zeile ergänzen */
@@ -106,10 +121,12 @@ const SHOP = [
   { g: 'Licht', id: 'lampe_schlaf', name: 'Smarte Lampe Schlafzimmer', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_kueche', name: 'Smarte Lampe Küche', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_wohn', name: 'Smarte Lampe Wohnzimmer', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
+  { g: 'Licht', id: 'lampe_flur', name: 'Smarte Lampe Flur', icon: '💡', preis: 90, text: 'Der Flur hat kein Fenster. Ein Nachtlicht rettet Zehen.' },
   { g: 'Sensoren', id: 'melder_bad', name: 'Bewegungsmelder Bad', icon: '👁️', preis: 35, text: 'Sieht Bewegung – aber niemanden, der still sitzt.' },
   { g: 'Sensoren', id: 'melder_schlaf', name: 'Bewegungsmelder Schlafzimmer', icon: '👁️', preis: 35, text: 'Achtung: Umdrehen im Schlaf ist auch Bewegung.' },
   { g: 'Sensoren', id: 'melder_kueche', name: 'Bewegungsmelder Küche', icon: '👁️', preis: 35, text: 'Sieht Bewegung – aber niemanden, der still sitzt.' },
   { g: 'Sensoren', id: 'melder_wohn', name: 'Bewegungsmelder Wohnzimmer', icon: '👁️', preis: 35, text: 'Wer lange still liest, wird leicht übersehen.' },
+  { g: 'Sensoren', id: 'melder_flur', name: 'Bewegungsmelder Flur', icon: '👁️', preis: 110, text: 'Hier kommt jeder vorbei, der nach oben oder ins Bad will.' },
   { g: 'Sensoren', id: 'uhr', name: 'Zeitplan-Modul', icon: '🕖', preis: 30, text: 'Uhrzeiten als Auslöser und Zeitfenster als Bedingung.' },
   { g: 'Sensoren', id: 'helligkeit', name: 'Helligkeitssensor außen', icon: '🌗', preis: 45, text: 'Weiß, ob es draußen hell oder dunkel ist – auch wenn die Tage kürzer werden.' },
   { g: 'Sensoren', id: 'wecker', name: 'Smarter Wecker', icon: '⏰', preis: 55, text: 'Löst Regeln aus und weiß, ob jemand schläft.' },
@@ -117,6 +134,11 @@ const SHOP = [
   { g: 'Rollos', id: 'rollo_wohn', name: 'Rollomotor Wohnzimmer', icon: '🪟', preis: 80, text: 'Fährt das Rollo per Regel.' },
   { g: 'Rollos', id: 'rollo_kueche', name: 'Rollomotor Küche', icon: '🪟', preis: 80, text: 'Fährt das Rollo per Regel.' },
   { g: 'Rollos', id: 'rollo_bad', name: 'Rollomotor Bad', icon: '🪟', preis: 80, text: 'Sichtschutz beim Duschen – hoffentlich.' },
+  ...WARM.map(r => ({ g: 'Klima', id: 'therm_' + r, name: 'Thermostat ' + RAUM[r].name, icon: '🌡️', preis: 160, text: 'Misst die Temperatur und hält sie auf Wunsch.' })),
+  { g: 'Klima', id: 'kontakt', name: 'Fensterkontakte', icon: '🪟', preis: 200, text: 'Melden, wenn ein Fenster auf- oder zugeht.' },
+  { g: 'Unterhaltung', id: 'tv', name: 'Smart-TV', icon: '📺', preis: 350, text: 'Hört auf Zuruf und auf Regeln. Nie wieder Fernbedienung suchen.' },
+  { g: 'Unterhaltung', id: 'musik', name: 'Musikanlage', icon: '🎶', preis: 500, text: 'Lautsprecher in jedem Raum. Die Musik kann deiner Figur folgen.' },
+  { g: 'Zentrale', id: 'szenen', name: 'Szenen', icon: '🎬', preis: 300, text: 'Fasst mehrere Aktionen unter einem Namen zusammen.' },
   { g: 'Küche', id: 'kaffee', name: 'Smarte Kaffeemaschine', icon: '☕', preis: 120, text: 'Brüht auf Befehl. Kaffee wird nach 90 Minuten kalt.' },
   { g: 'Keller', id: 'keller', name: 'Waschkeller', icon: '🏚️', preis: 400, text: 'Neuer Raum mit einfacher Waschmaschine und Trockner. Nie wieder Waschsalon.' },
   { g: 'Keller', id: 'lampe_keller', name: 'Smarte Lampe Keller', icon: '💡', preis: 120, braucht: 'keller', text: 'Im Keller ist es immer dunkel, auch mittags.' },
@@ -136,6 +158,9 @@ const SHOP = [
 
 const DIMM = [[100, '100 %'], [40, '40 %'], [10, '10 % (Nachtlicht)'], [0, 'aus']];
 const GER = { wm: 'Waschmaschine', tr: 'Trockner', sm: 'Spülmaschine', robo: 'Saugroboter' };
+const GRAD = [10, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28];
+const LAUT = [[20, 'leise'], [50, 'normal'], [90, 'laut'], [0, 'aus']];
+const ORTE = [['folgt', 'folgt der Figur'], ['haus', 'ganzes Haus'], ...RAEUME.filter(r => r !== 'keller' && r !== 'flur').map(r => [r, RAUM[r].name])];
 const WATT = [2, 5, 10, 50];
 const WARTE = [5, 10, 15, 30, 60, 120, 240, 480];
 const TONNEN = { bio: ['Bio', '#7a5a3a'], gelb: ['Gelbe Tonne', '#d9b23c'], rest: ['Restmüll', '#55595d'], papier: ['Papier', '#4c7396'] };
@@ -152,7 +177,11 @@ const WENN = {
   beladen: { name: 'Maschine ist beladen', ger: ['wm', 'tr', 'sm'] },
   fertig: { name: 'Gerät ist fertig', ger: ['wm', 'tr', 'sm'] },
   watt:   { name: 'Verbrauch fällt unter …', ger: ['wm', 'tr', 'sm'], mess: 1 },
-  muell:  { name: 'Morgen ist Müllabfuhr (18 Uhr)', hat: 'muell' }
+  muell:  { name: 'Morgen ist Müllabfuhr (18 Uhr)', hat: 'muell' },
+  temp:   { name: 'Temperatur wird …', raum: 'therm', grad: 1 },
+  fenster:{ name: 'Fenster geht auf oder zu', hat: 'kontakt', fr: 1, zw: [[1, 'geht auf'], [0, 'geht zu']] },
+  tv:     { name: 'Fernseher geht an oder aus', hat: 'tv', zw: [[1, 'geht an'], [0, 'geht aus']] },
+  szene:  { name: 'Szene startet', hat: 'szenen', sz: 1 }
 };
 const UND = {
   dunkel:   { name: 'Draußen ist es dunkel', hat: 'helligkeit' },
@@ -164,7 +193,11 @@ const UND = {
   wach:     { name: 'Niemand schläft', hat: 'wecker' },
   daheim:   { name: 'Jemand ist zu Hause', hat: 'laut' },
   voll:     { name: 'Maschine ist beladen', ger: ['wm', 'tr', 'sm'] },
-  muell:    { name: 'Morgen ist Müllabfuhr', hat: 'muell' }
+  muell:    { name: 'Morgen ist Müllabfuhr', hat: 'muell' },
+  temp:     { name: 'Temperatur ist …', raum: 'therm', grad: 1 },
+  fenster:  { name: 'Fenster ist offen', hat: 'kontakt', fr: 1 },
+  tv:       { name: 'Fernseher läuft', hat: 'tv' },
+  musik:    { name: 'Musik läuft', hat: 'musik' }
 };
 const DANN = {
   lampe:  { name: 'Lampe schalten', raum: 'lampe', dimm: 1 },
@@ -173,7 +206,11 @@ const DANN = {
   start:  { name: 'Gerät starten', ger: ['wm', 'tr', 'sm', 'robo'] },
   sagen:  { name: 'Durchsage machen', hat: 'laut' },
   blink:  { name: 'Lampe blinken lassen', raum: 'lampe' },
-  warten: { name: 'Warten, dann weiter', wart: 1 }
+  warten: { name: 'Warten, dann weiter', wart: 1 },
+  heiz:   { name: 'Heizung einstellen', raum: 'therm', soll: 1 },
+  tv:     { name: 'Fernseher schalten', hat: 'tv', zw: [[1, 'an'], [0, 'aus']] },
+  musik:  { name: 'Musik spielen', hat: 'musik', laut: 1 },
+  szene:  { name: 'Szene starten', hat: 'szenen', sz: 1 }
 };
 
 const PANNEN = {
@@ -204,6 +241,14 @@ const PANNEN = {
   halbleer:     ['🥄', 'Ein Löffel, ein Programm', 'Die Spülmaschine startet mit großem Ernst. Drin sind kaum drei Teller.', 'Bedingung „Maschine ist beladen“.'],
   falschetonne: ['🗑️', 'Falsche Tonne', 'Der Müllwagen kommt, sieht die Tonne, schüttelt den Kopf und fährt weiter.', 'Mit dem Müllkalender steht die richtige draußen.'],
   ueberquillt:  ['🪰', 'Der Deckel geht nicht zu', 'Eine Tonne quillt über. Die Fliegen haben schon Freunde eingeladen.', 'Der Müllkalender vergisst nichts.'],
+  fensterheiz:  ['💸', 'Heizen für die Straße', 'Das Fenster steht offen und die Heizung gibt alles. Vor dem Haus taut der Gehweg.', 'Fenster auf, Heizung runter. Fenster zu, Heizung wieder hoch.'],
+  sauna:        ['🧖', 'Sauna im Schlafzimmer', '{n} liegt ohne Decke da und träumt von der Wüste. Die Heizung läuft auf vollen Touren.', 'Zum Schlafen reichen 17 Grad.'],
+  eisbad:       ['🥶', 'Eisbad', 'Das Bad ist eiskalt. {n} duscht in Rekordzeit und singt dabei sehr hoch.', 'Die Heizung braucht Vorlauf, starte sie vor dem Wecker.'],
+  schlager:     ['🎤', 'Schlager um drei', '„Atemberaubend!“, findet die Musikanlage. {n} findet das um diese Zeit nicht.', 'Bedingung „Niemand schläft“.'],
+  finale:       ['🍿', 'Licht an im Finale', 'Der Täter wird gerade enttarnt, da geht das große Licht an. {n} sieht nur noch sich selbst im Bildschirm.', 'Bedingung NICHT „Fernseher läuft“.'],
+  cliffhanger:  ['📺', 'Cliffhanger', 'Mitten im Satz ist der Fernseher aus. {n} wird nie erfahren, wer es war.', 'Schalte den Fernseher nicht nach der Uhr aus.'],
+  kakofonie:    ['🎺', 'Krimi mit Blasmusik', 'Fernseher und Musik laufen gleichzeitig. Der Kommissar muss gegen eine Trompete anreden.', 'Wenn der Fernseher angeht, Musik aus.'],
+  tvleer:       ['🪴', 'Fernsehen für die Pflanze', 'Seit einer Stunde läuft eine Serie, und niemand schaut zu. Nur die Pflanze kennt jetzt alle Folgen.', 'Schalte ihn nur an, wenn auch jemand da und wach ist.'],
   zuspaet:      ['💦', 'Zu spät', 'Es war dringend. Jetzt nicht mehr.', '{n} rechtzeitig aufs Klo lassen.']
 };
 
@@ -225,6 +270,11 @@ const ZIELE = [
   ['robo1', 'Der Roboter saugt, bevor es {n} tun muss', 60],
   ['frisch3', 'Drei Ladungen Wäsche ohne Muffeln', 100],
   ['muell4', 'Vier Abholungen in Folge nicht verpasst', 120],
+  ['nacht1', 'Nachts sicher durch den beleuchteten Flur', 60],
+  ['warm1', 'Ein Raum ist schon warm, bevor {n} kommt', 80],
+  ['luft3', 'Dreimal gelüftet, ohne die Straße zu heizen', 100],
+  ['film', 'Ein perfekter Filmabend', 120],
+  ['szene1', 'Baue deine erste Szene', 60],
   ['hand0h', 'Ein Tag ohne Handgriff, trotz Haushalt', 300]
 ];
 

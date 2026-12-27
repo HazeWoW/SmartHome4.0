@@ -15,6 +15,10 @@ const werktag = () => wochentag() < 5;
 function neuerTag() {
   return { hand: 0, gespart: 0, min: 0, frei: 0, pannen: 0, punkte: 0, morgenHand: 0, mittag: 0, abend: 0, k1: 0, k2: 0, haus: 0, tee: 0, tonne: 0, aufg: 0, rc: {} };
 }
+function neuW() { // Wohnen: Klima, Fenster, Medien, Szenen
+  const temp = {}, heiz = {}, fen = {}; WARM.forEach(r => { temp[r] = 20; heiz[r] = { soll: 22, by: 'hand' }; fen[r] = { auf: 0, t: 0, zu: 0 }; });
+  return { temp, heiz, fen, tv: { an: 0, by: 'hand', t: 0, leer: 0 }, musik: { v: 0, ort: 'folgt', by: 'hand' }, szenen: [], sid: 1, luft: 0, film: 0 };
+}
 function neuH(ab) { // Haushalt
   const tonne = {}; Object.keys(TONNEN).forEach(a => tonne[a] = { v: 10, draus: 0 });
   return { ab, korb: 8, geschirr: 0, staub: 4, wm: { st: 'leer', t: 0 }, tr: { st: 'leer', t: 0 }, sm: { st: 'offen', t: 0, fuell: 0 }, robo: { st: 'dock', t: 0 }, tonne, weiss: {}, schau: {}, w: {}, frisch: 0, serie: 0 };
@@ -32,7 +36,7 @@ function neu(alt) {
     hat: { lampe_bad: 1, melder_bad: 1, platz: 2, bed: 1 }, kauf: 0,
     lampe, rollo, beweg, kaffee: { st: 'leer', t: 0, by: 'hand' },
     regeln: [], rid: 1, log: [], album: {}, ziele: {}, tag: neuerTag(), verlauf: [], sumGespart: 0, hell: null, intro: 0, neu11: 1, warte: [],
-    H: neuH(cfg.wecker + 3 * 1440)
+    H: neuH(cfg.wecker + 3 * 1440), umbau: 12, neu12: 1, ...neuW()
   };
 }
 
@@ -46,16 +50,17 @@ function tageslicht(m = tagMin()) {
   return clamp(Math.min((m - s.auf + 25) / 50, (s.unter + 25 - m) / 50), 0, 1);
 }
 const lampenLicht = v => v >= 100 ? 1 : v >= 40 ? .62 : v > 0 ? .32 : 0;
-const tagImRaum = r => tageslicht() * (1 - .93 * S.rollo[r].p) * (r === 'keller' ? .5 : 1);
+const tagImRaum = r => tageslicht() * (r === 'flur' ? .22 : (1 - .93 * S.rollo[r].p) * (r === 'keller' ? .5 : 1));
 const helligkeit = r => r === 'aussen' ? 1 : Math.max(tagImRaum(r), lampenLicht(S.lampe[r].v));
 const draussenDunkel = () => tageslicht() < .4;
+const raumBei = (fl, x) => fl === 2 ? 'keller' : fl === 1 ? (x < 296 ? 'wohn' : 'kueche') : x < 210 ? 'schlaf' : x < 296 ? 'flur' : 'bad';
 const draussen = () => !!(S.f.plan[0] && S.f.plan[0].k === 'raus');
 function raumVon() {
   const f = S.f;
   if (draussen()) return 'aussen';
-  if (f.tr != null) return f.tb ? (f.tr < .5 ? 'keller' : 'wohn') : (f.tr < .5 ? 'wohn' : 'schlaf');
+  if (f.tr != null) return f.tb ? (f.tr < .5 ? 'keller' : 'wohn') : (f.tr < .5 ? 'wohn' : 'flur');
   if (f.fl === 2) return 'keller';
-  return f.fl === 0 ? (f.x < 254 ? 'schlaf' : 'bad') : (f.x < 254 ? 'wohn' : 'kueche');
+  return raumBei(f.fl, f.x);
 }
 const aktuell = () => (S.f.plan[0] && S.f.plan[0].k === 'akt') ? S.f.plan[0] : null;
 const aktId = () => { const a = aktuell(); return a ? a.id : null; };
@@ -102,8 +107,9 @@ function setLampe(r, v, by) {
     const m = tagMin();
     if (schlaeft() && r === 'schlaf') { L.nutz = 0; if (v >= 40 && panne('nachtlicht')) f.b.energie = clamp(f.b.energie - 6, 0, 100); }
     else if (hier && v >= 100 && (m >= 1410 || m < 330)) { if (f.nachts && panne('flutlicht')) f.b.energie = clamp(f.b.energie - 5, 0, 100); }
+    else if (hier && a && a.id === 'tv' && v >= 100 && tageslicht() < .4) panne('finale');
     else if (tagL >= .6 && !alt) panne('festlicht');
-    else if (quelle === 'robo' && !hier && !alt && tagL < .3) panne('geisterlicht');
+    else if (quelle === 'robo' && r !== 'flur' && !hier && !alt && tagL < .3) panne('geisterlicht');
   } else {
     if (L.nutz && (!hier || schlaeft())) { gespart(1, 2, 'Licht aus'); ziel('aus1'); }
     L.nutz = 0;
@@ -138,6 +144,8 @@ const hatRaum = (praefix, r) => !!S.hat[praefix + '_' + r];
 const raeumeMit = p => RAEUME.filter(r => hatRaum(p, r));
 const gerMit = d => d.ger.filter(g => d.mess ? S.hat.mess && S.hat[g === 'sm' ? 'sm' : 'keller'] : S.hat[g]);
 const verfuegbar = d => d.ger ? gerMit(d).length > 0 : d.raum ? raeumeMit(d.raum).length > 0 : d.hat ? !!S.hat[d.hat] : true;
+const szene = id => S.szenen.find(z => z.id === id);
+const szName = id => { const z = szene(id); return '„' + (z ? z.name : '?') + '“'; };
 function wennText(w) {
   const r = w.r && RAUM[w.r];
   switch (w.typ) {
@@ -151,6 +159,10 @@ function wennText(w) {
     case 'fertig': return GER[w.g] + ' ist fertig';
     case 'watt': return GER[w.g] + ' unter ' + w.w + ' Watt';
     case 'muell': return 'morgen Müllabfuhr ist';
+    case 'temp': return 'es ' + r.im + ' ' + (w.vgl === 'u' ? 'unter ' : 'über ') + w.grad + ' °C hat';
+    case 'fenster': return 'Fenster ' + r.name + (w.z ? ' geht auf' : ' geht zu');
+    case 'tv': return 'Fernseher geht ' + (w.z ? 'an' : 'aus');
+    case 'szene': return 'Szene ' + szName(w.s) + ' startet';
   } return '?';
 }
 function undText(b) {
@@ -165,6 +177,10 @@ function undText(b) {
     case 'daheim': return n + 'jemand zu Hause';
     case 'voll': return n + GER[b.g] + ' beladen';
     case 'muell': return n + 'morgen Müllabfuhr';
+    case 'temp': return n + r.name + (b.vgl === 'u' ? ' unter ' : ' über ') + b.grad + ' °C';
+    case 'fenster': return n + 'Fenster ' + r.name + ' offen';
+    case 'tv': return n + 'Fernseher läuft';
+    case 'musik': return n + 'Musik läuft';
     case 'rollozu': return n + 'Rollo ' + r.name + ' unten';
   } return '?';
 }
@@ -176,6 +192,10 @@ function dannText(a) {
   if (a.typ === 'sagen') return 'Durchsage';
   if (a.typ === 'blink') return 'Lampe ' + r + ' blinkt';
   if (a.typ === 'warten') return a.m + ' Min warten';
+  if (a.typ === 'heiz') return 'Heizung ' + r + ' ' + a.grad + ' °C';
+  if (a.typ === 'tv') return 'Fernseher ' + (a.z ? 'an' : 'aus');
+  if (a.typ === 'musik') return a.v ? 'Musik ' + LAUT.find(l => l[0] === a.v)[1] + ', ' + ORTE.find(o => o[0] === a.ort)[1] : 'Musik aus';
+  if (a.typ === 'szene') return 'Szene ' + szName(a.s);
   return 'Kaffee brühen';
 }
 const regelName = R => R.name || dannText(R.dann[0]) + ' bei „' + wennText(R.wenn) + '“';
@@ -191,6 +211,10 @@ function bedWahr(b) {
     case 'daheim': w = !draussen(); break;
     case 'voll': w = b.g === 'sm' ? S.H.sm.st === 'offen' && S.H.sm.fuell >= 60 : S.H[b.g].st === 'voll'; break;
     case 'muell': w = morgenArten().length > 0; break;
+    case 'temp': w = b.vgl === 'u' ? S.temp[b.r] < b.grad : S.temp[b.r] > b.grad; break;
+    case 'fenster': w = !!S.fen[b.r].auf; break;
+    case 'tv': w = !!S.tv.an; break;
+    case 'musik': w = S.musik.v > 0; break;
     case 'rollozu': w = S.rollo[b.r].z === 1; break;
   }
   return b.nicht ? !w : w;
@@ -201,16 +225,27 @@ function undErgebnis(R) { // von links nach rechts ausgewertet
   return { ok, falsch };
 }
 let quelle = 'figur'; // wer hat die Bewegung ausgelöst?
-function aktionen(R, ab = 0) {
+let tiefe = 0; // wie viele Szenen gerade ineinander stecken
+function szeneStart(id, by, th) {
+  const Z = szene(id); if (!Z) return;
+  if (tiefe >= 4) { log('block', 'Szene ' + szName(id) + ' gebremst: Szenen starten sich gegenseitig'); return; }
+  tiefe++; log('regel', 'Szene ' + szName(id) + ' gestartet');
+  try { aktionen(Z, 0, by, th); ereignis(w => w.typ === 'szene' && w.s === id); } finally { tiefe--; }
+}
+function aktionen(R, ab = 0, by = 'auto', th = themen(R)) {
   for (let i = ab; i < R.dann.length; i++) {
     const a = R.dann[i];
-    if (a.typ === 'warten') { S.warte.push({ t: S.t + a.m, id: R.id, ab: i + 1 }); return; }
-    if (a.typ === 'start') startGeraet(a.g, 'auto');
-    else if (a.typ === 'sagen') durchsage(R);
-    else if (a.typ === 'blink') { S.lampe[a.r].blink = { bis: S.t + 10, th: themen(R) }; }
-    else if (a.typ === 'lampe') setLampe(a.r, a.v, 'auto');
-    else if (a.typ === 'rollo') setRollo(a.r, a.z, 'auto');
-    else kaffeeBruehen('auto');
+    if (a.typ === 'warten') { S.warte.push({ t: S.t + a.m, id: R.id, sz: !R.wenn, ab: i + 1, by, th, tief: tiefe }); return; }
+    if (a.typ === 'start') startGeraet(a.g, by);
+    else if (a.typ === 'heiz') setHeiz(a.r, a.grad, by);
+    else if (a.typ === 'tv') setTv(a.z, by);
+    else if (a.typ === 'musik') setMusik(a.v, a.ort, by);
+    else if (a.typ === 'szene') szeneStart(a.s, by, th);
+    else if (a.typ === 'sagen') durchsage(th);
+    else if (a.typ === 'blink') { S.lampe[a.r].blink = { bis: S.t + 10, th }; }
+    else if (a.typ === 'lampe') setLampe(a.r, a.v, by);
+    else if (a.typ === 'rollo') setRollo(a.r, a.z, by);
+    else kaffeeBruehen(by);
   }
 }
 function ereignis(passt) {
@@ -221,7 +256,8 @@ function ereignis(passt) {
     else log('block', regelName(R) + ' – nicht ausgeführt, denn nicht erfüllt: ' + e.falsch.join(', '));
   });
 }
-const vertraut = pr => S.regeln.some(R => R.an && R.dann.some(pr));
+function alleDann(R, tief = 0) { return R.dann.flatMap(a => a.typ === 'szene' && tief < 4 ? (szene(a.s) ? alleDann(szene(a.s), tief + 1) : []) : [a]); }
+const vertraut = pr => S.regeln.some(R => R.an && alleDann(R).some(pr));
 const lampeAuto = (r, an) => vertraut(a => a.typ === 'lampe' && a.r === r && (an ? a.v > 0 : a.v === 0));
 
 /* ---------- Figur: Schritte ---------- */
@@ -235,17 +271,22 @@ function aufbau(s) { // „mach“ in Einzelschritte zerlegen
   else if (s.id === 'dusche') p.push({ k: 'rollo', r, z: 1 });
   else if (r !== 'bad' && r !== 'keller' && s.id !== 'umziehen' && !(S.f.nachts)) p.push({ k: 'rollo', r });
   if (A.licht) p.push({ k: 'licht', r, need: A.licht, w: 0 });
+  if (RAUM[r].heiz && !S.f.nachts) p.push({ k: 'heizung', r, id: s.id });
+  if (s.id === 'tv') p.push(geh(r, A.x), { k: 'tvknopf', z: 1 });
   p.push(geh(r, A.x));
   if (s.id === 'schlafen') p.push({ k: 'bettlicht' });
   p.push({ k: 'akt', id: s.id, rest: s.dur || (A.dur * (A.dur > 900 ? 1 : .85 + Math.random() * .35)), cmd: s.cmd });
-  if (s.id === 'dusche') p.push({ k: 'rollo', r, z: 'tag' });
+  if (s.id === 'dusche') p.push({ k: 'rollo', r, z: 'tag' }, { k: 'lueften', r });
+  if (s.id === 'tv') p.push({ k: 'tvknopf', z: 0 });
   return p;
 }
 function kaffeeplan() { return [{ k: 'kaffee' }]; }
 function befehl(id) {
   if (draussen()) return false;
+  if (id === 'fenster' && !WARM.some(r => S.fen[r].auf)) return false;
   const f = S.f; f.plan = []; f.nachts = false; f.dunkel = 0;
   if (id === 'kaffee') f.plan.push(...kaffeeplan());
+  else if (id === 'fenster') f.plan.push(...fensterPlan(true));
   else if (id === 'kochen') f.plan.push(mach('kochen', { cmd: 1 }), mach('essen'));
   else if (id === 'dusche') f.plan.push(mach('dusche', { cmd: 1 }), mach('umziehen'));
   else if (id === 'waesche' || id === 'abwasch') { const p = id === 'waesche' ? waeschePlan(true) : abwaschPlan(true); if (!p) { naechstes(); return false; } f.plan.push(...p); }
@@ -259,6 +300,7 @@ function naechstes() {
   const f = S.f, b = f.b, m = tagMin(), T = S.tag, P = f.plan; f.nachts = false;
   if (b.blase < 32) return P.push(mach('klo'));
   if (((m >= S.cfg.bett || m < 270) && b.energie < 92) || b.energie < 8) {
+    const fp = fensterPlan(true); if (fp) return P.push(...fp);
     P.push(mach('zaehne')); if (b.blase < 85) P.push(mach('klo'));
     f.outfit = 'schlaf'; return P.push(mach('schlafen'));
   }
@@ -268,6 +310,7 @@ function naechstes() {
   if (b.hygiene < 25) return P.push(mach('dusche'), mach('umziehen'));
   if (f.outfit !== 'tag' && m > 300 && m < S.cfg.bett - 60) return P.push(mach('umziehen'));
   if (m > 850 && m < 960 && !T.k2) { T.k2 = 1; return P.push(...kaffeeplan()); }
+  const fz = fensterPlan(false); if (fz) return P.push(...fz);
   const hp = hausarbeit(m, T, werktag() && m >= 540 && m < 960); if (hp) return P.push(...hp);
   if (werktag() && m >= 540 && m < 960) return P.push(mach('arbeiten', { dur: Math.min(55, Math.max(10, 965 - m)) }));
   if (m >= 960 && !T.haus) { T.haus = 1; return P.push(mach('aufraeumen')); }
@@ -276,13 +319,13 @@ function naechstes() {
   let frei = ['lesen', 'tv', 'gitarre', 'lesen', 'pflanzen'];
   if (b.energie > 40 && m < 1200) frei.push('sport');
   if (m > 1140) frei = ['lesen', 'tv', 'tv', 'gitarre', 'lesen'];
-  frei = frei.filter(x => x !== f.letzt); f.letzt = frei[Math.floor(Math.random() * frei.length)];
+  if (S.tv.an) frei = ['tv']; else frei = frei.filter(x => x !== f.letzt); f.letzt = frei[Math.floor(Math.random() * frei.length)];
   P.push(mach(f.letzt));
 }
 function aufwachen() {
   const f = S.f; f.nachts = false; f.plan = [{ k: 'rollo', r: 'schlaf' }, mach('klo')];
   if (f.b.hygiene < 78) f.plan.push(mach('dusche'));
-  f.plan.push(mach('umziehen'), ...kaffeeplan(), mach('fruehstueck'), mach('essen')); S.tag.k1 = 1;
+  f.plan.push(mach('umziehen'), { k: 'lueften', r: 'schlaf' }, ...kaffeeplan(), mach('fruehstueck'), mach('essen')); S.tag.k1 = 1;
   if (S.cfg.auswertung && S.verlauf.length && !S.verlauf[0].gezeigt) { S.verlauf[0].gezeigt = 1; hooks.tag(S.verlauf[0]); }
 }
 
@@ -292,7 +335,7 @@ function gehe(s, dt) {
   if (f.tr != null) {
     const zielTr = f.tb ? (s.fl < 2 ? 1 : 0) : (s.fl === 0 ? 1 : 0), oben = f.tb ? 1 : 0; f.dir = zielTr ? 1 : -1;
     f.tr += (zielTr ? 1 : -1) * dt / 2.4;
-    if (f.tr >= 1 && zielTr) { f.tr = null; f.fl = oben; f.x = TREPPE.o; betreten(oben ? 'wohn' : 'schlaf'); }
+    if (f.tr >= 1 && zielTr) { f.tr = null; f.fl = oben; f.x = TREPPE.o; betreten(oben ? 'wohn' : 'flur'); }
     else if (f.tr <= 0 && !zielTr) { f.tr = null; f.fl = oben + 1; f.x = TREPPE.u; betreten(oben ? 'keller' : 'wohn'); }
     return false;
   }
@@ -303,7 +346,11 @@ function gehe(s, dt) {
   const nr = raumVon(); if (nr !== alt) betreten(nr);
   return false;
 }
-function betreten(r) { if (helligkeit(r) < .2 && Math.random() * 100 < S.cfg.zeh) S.f.zehT = S.t + .8; }
+function flurLicht() {
+  const r = 'flur', L = S.lampe[r]; if (raumVon() === r && L.v > 0) { L.nutz = 1; if (!L.cr && tagImRaum(r) < .28) { L.cr = 1; gespart(1, 1, 'Flurlicht'); if (S.f.nachts) ziel('nacht1'); } }
+}
+function betreten(r) {
+  if (helligkeit(r) < .2 && Math.random() * 100 < S.cfg.zeh) S.f.zehT = S.t + .8; }
 
 function schritt(dt) {
   const f = S.f, b = f.b;
@@ -328,6 +375,20 @@ function schritt(dt) {
     case 'schalt': bewegt = true; s.rest -= dt; if (s.rest <= 0) {
       weg(); if (S.lampe[s.r].v !== s.v) { setLampe(s.r, s.v, 'hand'); if (s.v) S.lampe[s.r].nutz = 1; handgriff('Licht ' + RAUM[s.r].name + (s.v ? ' an' : ' aus') + ' von Hand', true); }
     } break;
+    case 'dreh': bewegt = true; s.rest -= dt; if (s.rest <= 0) { weg(); setHeiz(s.r, s.grad, 'hand'); handgriff('Heizung ' + RAUM[s.r].name + (s.grad > 10 ? ' aufgedreht' : ' abgedreht')); } break;
+    case 'heizung': weg(); heizCheck(s.r, s.id); break;
+    case 'lueften': {
+      weg(); const F = S.fen[s.r]; if (F.auf || b.blase < 20) break; const x = fensterX(s.r);
+      if (raumVon() !== s.r) break;
+      vorne(geh(s.r, x), { k: 'fenster', r: s.r, z: 1, rest: 1 });
+      if (S.heiz[s.r].soll > 10 && aussen() < 16 && !heizBeiFenster(s.r, 1)) { F.vor = S.heiz[s.r].soll; vorne(geh(s.r, RAUM[s.r].heiz), { k: 'dreh', r: s.r, grad: 5, rest: 1 }); }
+      break;
+    }
+    case 'fenster': bewegt = true; s.rest -= dt; if (s.rest <= 0) { weg(); setFenster(s.r, s.z); const F = S.fen[s.r];
+      if (!s.z && F.vor) { const g = F.vor; F.vor = 0; if (!heizBeiFenster(s.r, 0)) vorne(geh(s.r, RAUM[s.r].heiz), { k: 'dreh', r: s.r, grad: g, rest: 1 }); } } break;
+    case 'tvknopf': weg();
+      if (s.z) { if (S.tv.an) { if (S.tv.by === 'auto') gespart(1, 3, 'Fernseher läuft schon'); } else { setTv(1, 'hand'); if (!S.hat.tv) handgriff('Fernbedienung gesucht'); } }
+      else if (S.tv.an && !(S.hat.tv && vertraut(a => a.typ === 'tv' && !a.z))) setTv(0, 'hand'); break;
     case 'bettlicht': weg();
       if (S.lampe.schlaf.v > 0 && !lampeAuto('schlaf', false)) vorne({ k: 'schalt', r: 'schlaf', v: 0, rest: 1 }); break;
     case 'rollo': {
@@ -376,7 +437,13 @@ function taetig(s, dt, weg) {
   f.dunkel = 0;
   if (b.blase < 14 && s.id !== 'klo' && s.id !== 'dusche') { weg(); vorne(mach('klo'), mach(s.id, { dur: s.rest, cmd: s.cmd })); return; }
   s.rest -= dt; const g = (k, v) => b[k] = clamp(b[k] + v * dt, 0, 100);
-  if (A.frei) { S.tag.frei += dt; plus(dt * .07 * (.5 + b.laune / 100) * (s.cmd ? .5 : 1)); g('laune', .16); }
+  if (s.id === 'tv' && !S.tv.an) { weg(); return; } // jemand hat ihn ausgeschaltet
+  if (A.frei) {
+    const film = s.id === 'tv' && tageslicht() < .4 && S.rollo.wohn.z === 1 && (S.lampe.wohn.v === 10 || S.lampe.wohn.v === 40), mus = s.id !== 'tv' && s.id !== 'gitarre' && S.musik.v <= 50 && hoerbar(r);
+    if (film) { S.film += dt; if (S.film > 30) ziel('film'); } else if (s.id === 'tv') S.film = 0;
+    if (mus && S.musik.by === 'auto' && !S.tag.rc.musik) { S.tag.rc.musik = 1; gespart(1, 5, 'Musik läuft'); }
+    S.tag.frei += dt; plus(dt * .07 * (.5 + b.laune / 100) * (s.cmd ? .5 : 1) * (film ? 1.5 : mus ? 1.2 : 1)); g('laune', film || mus ? .24 : .16);
+  }
   switch (s.id) {
     case 'klo': g('blase', 25); break;
     case 'dusche': g('hygiene', 9); g('laune', .5); f.outfit = 'tuch'; break;
@@ -412,19 +479,73 @@ function schlaf(s, dt) {
 
 function bewegung(r, q) { const alt = S.beweg[r]; S.beweg[r] = S.t; if (hatRaum('melder', r) && S.t - alt > 1) { quelle = q; ereignis(w => w.typ === 'bew' && w.r === r); quelle = 'figur'; } }
 
+/* ---------- Klima, Fenster, Medien ---------- */
+function aussen(m = tagMin()) { // Außentemperatur nach Jahres- und Tageszeit
+  return S.cfg.klima - 11 * Math.sin((tagNr() / 60) * 2 * Math.PI) + 4 * Math.sin((m - 540) / 1440 * 2 * Math.PI);
+}
+const fensterX = r => (RAUM[r].win[0] + RAUM[r].win[1]) / 2;
+const heizt = r => clamp((S.heiz[r].soll - S.temp[r]) * .8, 0, 1);
+const wunschTemp = id => id === 'schlafen' ? S.cfg.tSchlaf : id === 'dusche' ? S.cfg.tBad : S.cfg.tWohn;
+const hoerbar = r => S.musik.v > 0 && (S.musik.ort === 'haus' || S.musik.ort === r || (S.musik.ort === 'folgt' && raumVon() === r));
+const heizBeiFenster = (r, z) => S.regeln.some(R => R.an && R.wenn.typ === 'fenster' && R.wenn.r === r && R.wenn.z === z && alleDann(R).some(a => a.typ === 'heiz' && a.r === r));
+function setHeiz(r, grad, by) { const H = S.heiz[r]; if (H.soll === grad && by !== 'auto') return; H.soll = grad; H.by = by; }
+function setFenster(r, z) {
+  const F = S.fen[r]; if (F.auf === z) return; F.auf = z; F.pf = 0;
+  if (z) { F.t = S.t; F.zu = S.t + 12 + Math.random() * 10 + (Math.random() * 100 < S.cfg.fensterVergessen ? 90 + Math.random() * 90 : 0); }
+  else { if (S.H.weiss.fenster === 'm') { gespart(3, 5, 'Ans Fenster gedacht'); } if (!WARM.some(q => S.fen[q].auf)) S.H.weiss.fenster = null; if (!F.verheizt && S.hat['therm_' + r] && ++S.luft >= 3) ziel('luft3'); if (F.verheizt) S.luft = 0; F.verheizt = 0; }
+  if (S.hat.kontakt) ereignis(w => w.typ === 'fenster' && w.r === r && w.z === z);
+}
+function fensterPlan(alle) {
+  const w = S.H.weiss.fenster, r = WARM.find(r => S.fen[r].auf && (alle || w || S.t >= S.fen[r].zu)); if (!r) return null;
+  const hier = raumVon(), p = []; if (hier !== r && hier !== 'flur') p.push({ k: 'verlassen', r: hier }); p.push(geh(r, fensterX(r)), { k: 'fenster', r, z: 0, rest: 1 }); return p;
+}
+function setTv(z, by) {
+  const T = S.tv; if (!!T.an === !!z) return; T.an = z ? 1 : 0; T.by = by; T.t = S.t; T.leer = 0;
+  if (!z && by === 'auto' && aktId() === 'tv') panne('cliffhanger');
+  if (S.hat.tv) ereignis(w => w.typ === 'tv' && w.z === (z ? 1 : 0));
+}
+function setMusik(v, ort, by) { const M = S.musik; M.v = v; M.ort = ort; M.by = by; M.t = S.t; }
+function heizCheck(r, id) {
+  const T = S.temp[r], w = wunschTemp(id), H = S.heiz[r], F = S.fen[r]; if (F.auf) return;
+  if (id === 'dusche' && T < 17.5 && panne('eisbad')) S.f.b.laune = clamp(S.f.b.laune - 3, 0, 100);
+  const regel = vertraut(a => a.typ === 'heiz' && a.r === r), dreh = g => vorne(geh(r, RAUM[r].heiz), { k: 'dreh', r, grad: g, rest: 1 }), auf = S.hat['therm_' + r] ? w : 23;
+  if (T < w - 1.8 && H.soll < w - .5) { if (!regel || T < w - 5) dreh(auf); }
+  else if (T > w + 3.6 && H.soll > w + 1) { if (!regel || T > w + 7) dreh(S.hat['therm_' + r] ? w : 5); }
+  else if (H.by === 'auto' && aussen() < 15 && Math.abs(T - w) < 2 && !S.tag.rc['h' + r]) { S.tag.rc['h' + r] = 1; gespart(2, 5, 'Angenehm warm'); ziel('warm1'); }
+}
+function tickWohnen(dt) {
+  const b = S.f.b, A = aussen(), hell = tageslicht(), sl = schlaeft(), hier = raumVon();
+  WARM.forEach(r => {
+    const F = S.fen[r], alt = S.temp[r], k = F.auf ? 1 / 190 : 1 / 600, sonneR = hell * (1 - .85 * S.rollo[r].p) * 5 / 600;
+    const neuT = alt + dt * ((A - alt) * k + heizt(r) * .058 * S.cfg.heizkraft / 100 + sonneR + 2 / 600); S.temp[r] = neuT;
+    if (F.auf && S.heiz[r].soll >= 15 && heizt(r) > .3 && aussen() < 16) { F.verheizt = 1; if (S.heiz[r].by === 'auto' && S.t - F.t > 8 && !F.pf) { F.pf = 1; panne('fensterheiz'); } }
+    if (S.hat['therm_' + r]) ereignis(w => w.typ === 'temp' && w.r === r && (w.vgl === 'u' ? alt >= w.grad && neuT < w.grad : alt <= w.grad && neuT > w.grad));
+  });
+  if (S.temp[hier] != null) {
+    const T = S.temp[hier];
+    if (sl) { if (T > 21.5 && S.heiz.schlaf.by === 'auto' && S.heiz.schlaf.soll > 21 && A < 16) { if (panne('sauna')) b.energie = clamp(b.energie - 5, 0, 100); } }
+    else if (T < 17.5 || T > 27) b.laune = clamp(b.laune - dt * .025, 0, 100);
+  }
+  if (S.musik.v >= 50 && sl && S.musik.by === 'auto' && (hoerbar('schlaf') || S.musik.v >= 90)) { if (panne('schlager')) b.energie = clamp(b.energie - 6, 0, 100); }
+  if (!sl && S.musik.v && S.musik.v <= 50 && hoerbar(hier)) b.laune = clamp(b.laune + dt * .012, 0, 100);
+  if (S.tv.an) { if (S.musik.v && hoerbar('wohn') && aktId() === 'tv') panne('kakofonie');
+    if (hier === 'wohn') S.tv.leer = 0; else { S.tv.leer += dt; if (S.tv.leer > 60 && S.tv.leer - dt <= 60) panne('tvleer'); } }
+}
+
 /* ---------- Haushalt ---------- */
 const abholArten = tag => Object.keys(TONNEN).filter(a => S.cfg.abhol[a] === tag);
 const morgenArten = () => abholArten((wochentag() + 1) % 7);
 function themen(R) { // worum geht es in dieser Regel?
-  const t = []; if (R.wenn.typ === 'fertig' || R.wenn.typ === 'watt') t.push(R.wenn.g);
+  const t = []; if (!R.wenn) return t;
+  if ((R.wenn.typ === 'fenster' && R.wenn.z) || R.und.some(b => b.typ === 'fenster' && !b.nicht)) t.push('fenster'); if (R.wenn.typ === 'fertig' || R.wenn.typ === 'watt') t.push(R.wenn.g);
   if (R.wenn.typ === 'muell' || R.und.some(b => b.typ === 'muell' && !b.nicht)) t.push('muell'); return t;
 }
-const meldetAuto = th => S.regeln.some(R => R.an && themen(R).includes(th) && R.dann.some(a => a.typ === 'sagen' || a.typ === 'blink'));
+const meldetAuto = th => S.regeln.some(R => R.an && themen(R).includes(th) && alleDann(R).some(a => a.typ === 'sagen' || a.typ === 'blink'));
 const startAuto = g => vertraut(a => a.typ === 'start' && a.g === g);
-const themaText = th => th.map(x => x === 'muell' ? 'Morgen Müllabfuhr: ' + morgenArten().map(a => TONNEN[a][0]).join(', ') : GER[x] + ' ist fertig').join('. ') || 'Achtung, eine Regel wurde ausgeführt';
+const themaText = th => th.map(x => x === 'fenster' ? 'Fenster offen: ' + (WARM.filter(r => S.fen[r].auf).map(r => RAUM[r].name).join(', ') || 'keins mehr') : x === 'muell' ? 'Morgen Müllabfuhr: ' + morgenArten().map(a => TONNEN[a][0]).join(', ') : GER[x] + ' ist fertig').join('. ') || 'Achtung, eine Regel wurde ausgeführt';
 function gehoert(th) { th.forEach(x => S.H.weiss[x] = 'm'); }
-function durchsage(R) {
-  const th = themen(R); if (draussen()) { panne('leerhaus'); return; }
+function durchsage(th) {
+  if (draussen()) { panne('leerhaus'); return; }
   hooks.sage(themaText(th));
   if (schlaeft()) { if (panne('durchsage')) S.f.b.energie = clamp(S.f.b.energie - 5, 0, 100); return; }
   gehoert(th);
@@ -518,7 +639,7 @@ function erledigt(id) {
 }
 const haushaltTempo = () => S.t < S.H.ab ? 0 : Math.min(1, .35 + (S.t - S.H.ab) / 1440 * .1); // fängt langsam an
 function roboOrt() { // Position je Etage
-  const e = S.t - S.H.robo.t, f = e < 30 ? 1 : 0, p = (e * 52) % 740, x = 30 + (p < 370 ? p : 740 - p); return { f, x, dir: p < 370 ? 1 : -1, raum: f ? (x < 254 ? 'wohn' : 'kueche') : (x < 254 ? 'schlaf' : 'bad') };
+  const e = S.t - S.H.robo.t, f = e < 30 ? 1 : 0, p = (e * 58) % 840, x = 30 + (p < 420 ? p : 840 - p); return { f, x, dir: p < 420 ? 1 : -1, raum: raumBei(f, x) };
 }
 function tickHaus(dt, quer) {
   const H = S.H, c = S.cfg, tag = dt / 1440, ramp = haushaltTempo(), sl = schlaeft(), b = S.f.b;
@@ -539,7 +660,7 @@ function tickHaus(dt, quer) {
     else if (e >= DAUER.robo) { R.st = 'dock'; if (R.by === 'auto' && R.vor >= 15) { gespart(35, 12, 'Staub gesaugt'); ziel('robo1'); } }
   }
   RAEUME.forEach(r => { const B = S.lampe[r].blink; if (!B) return; if (S.t > B.bis) S.lampe[r].blink = null; else if (raumVon() === r && !sl) { gehoert(B.th); S.lampe[r].blink = null; if (B.th.length) hooks.sage(themaText(B.th)); } });
-  if (S.warte.length) { const da = S.warte.filter(x => x.t <= S.t); if (da.length) { S.warte = S.warte.filter(x => x.t > S.t); da.forEach(x => { const Q = S.regeln.find(q => q.id === x.id); if (Q && Q.an) { log('regel', regelName(Q) + ' – weiter nach dem Warten'); aktionen(Q, x.ab); } }); } }
+  if (S.warte.length) { const da = S.warte.filter(x => x.t <= S.t); if (da.length) { S.warte = S.warte.filter(x => x.t > S.t); da.forEach(x => { const Q = (x.sz ? S.szenen : S.regeln).find(q => q.id === x.id); if (Q && (x.sz || Q.an)) { log('regel', (x.sz ? 'Szene ' + szName(Q.id) : regelName(Q)) + ' – weiter nach dem Warten'); tiefe = Math.min(4, (x.tief || 0) + (x.sz ? 1 : 0)); try { aktionen(Q, x.ab, x.by, x.th); } finally { tiefe = 0; } } }); } }
   if (S.t < H.ab) return;
   if (quer(1080) && S.hat.muell && morgenArten().length) ereignis(w => w.typ === 'muell');
   if (quer(390)) { const heute = abholArten(wochentag()); H.weiss.muell = null;
@@ -565,7 +686,7 @@ function tick(dt) {
   if (f.zehT && S.t > f.zehT) { f.zehT = 0; if (helligkeit(raumVon()) < .2) panne('zeh'); }
   const hier = raumVon();
   if (bewegt && hier !== 'aussen') bewegung(hier, 'figur');
-  tickHaus(dt, quer);
+  flurLicht(); tickHaus(dt, quer); tickWohnen(dt);
   S.regeln.forEach(R => { const w = R.wenn; if (R.an && w.typ === 'ruhe') { const l = S.beweg[w.r]; if (tVor - l < w.m && S.t - l >= w.m) ereignis(x => x === w); } });
   // Bedürfnisse
   const c = S.cfg, sl = schlaeft(), st = dt / 60;
@@ -607,9 +728,16 @@ function ausText(txt) { // prüft und ergänzt einen Spielstand
   const n = neu(); const z = Object.assign(n, o); z.cfg = Object.assign({}, CFG_STD, o.cfg); z.tag = Object.assign(neuerTag(), o.tag);
   z.cfg.abhol = Object.assign({}, CFG_STD.abhol, o.cfg && o.cfg.abhol);
   ['lampe', 'rollo', 'beweg'].forEach(k => z[k] = Object.assign(neu()[k], o[k]));
+  const nw = neuW(); ['temp', 'heiz', 'fen', 'tv', 'musik'].forEach(k => z[k] = Object.assign(nw[k], o[k])); z.szenen = (o.szenen || []).filter(q => q && Array.isArray(q.dann) && q.dann.length && q.dann.every(a => DANN[a.typ])); z.sid = o.sid || 1; z.luft = o.luft || 0; z.film = o.film || 0; z.neu12 = o.neu12 || 0; z.umbau = 12;
   z.H = neuH(o.t); if (o.H) { Object.assign(z.H, o.H); } z.warte = o.warte || []; z.neu11 = o.neu11 || 0; // Spielstand aus 1.0: Haushalt fängt frisch an
   z.regeln = z.regeln.filter(R => R && R.wenn && WENN[R.wenn.typ] && Array.isArray(R.und) && R.und.every(b => UND[b.typ]) && Array.isArray(R.dann) && R.dann.length && R.dann.every(a => DANN[a.typ]));
-  z.f.plan = (z.f.plan || []).filter(s => s && s.k && (!s.id || AKT[s.id])); return z;
+  z.f.plan = (z.f.plan || []).filter(s => s && s.k && (!s.id || AKT[s.id]));
+  if (o.umbau !== 12) { // Umzug ins neue Haus: Figur und Roboter an sichere Plätze stellen
+    const s0 = z.f.plan[0], schlief = s0 && s0.k === 'akt' && s0.id === 'schlafen'; z.f.tr = null; z.f.nachts = false; z.f.dunkel = 0;
+    if (schlief) { z.f.fl = 0; z.f.x = AKT.schlafen.x; } else { z.f.fl = 1; z.f.x = 120; z.f.plan = []; if (z.f.outfit === 'tuch') z.f.outfit = 'tag'; }
+    if (z.H.robo.st === 'laeuft') z.H.robo.st = 'dock';
+  }
+  return z;
 }
 function laden() { try { const t = localStorage.getItem(SKEY); if (t) return ausText(t); } catch (e) { } return null; }
 if (typeof module !== 'undefined') module.exports = {};
