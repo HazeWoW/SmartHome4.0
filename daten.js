@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.2';
+const VERSION = '1.3';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {
@@ -112,7 +112,8 @@ const BEFEHLE = [
   ['schlafen', '🛏️', 'Schlafen'], ['lesen', '📖', 'Lesen'], ['tv', '📺', 'Serie'], ['sport', '🏋️', 'Sport'],
   ['gitarre', '🎸', 'Gitarre'], ['rasieren', '🪒', 'Rasieren'], ['haare', '✂️', 'Haare schneiden'], ['zaehne', '🪥', 'Zähne putzen'],
   ['waesche', '🧺', 'Wäsche'], ['abwasch', '🍽️', 'Abwasch'], ['saugen', '🧹', 'Staubsaugen'],
-  ['fenster', '🪟', 'Fenster zu']
+  ['fenster', '🪟', 'Fenster zu'], ['tonne', '🗑️', 'Tonne raus'],
+  ['hof', '♻️', 'Wertstoffhof']
 ];
 
 /* Shop: neue Geräte einfach als Zeile ergänzen */
@@ -152,6 +153,16 @@ const SHOP = [
   { g: 'Haushalt', id: 'laut', name: 'Lautsprecher', icon: '🔊', preis: 180, text: 'Durchsagen im ganzen Haus. Wirklich im ganzen Haus.' },
   { g: 'Zentrale', id: 'oder', name: 'Baustein ODER', icon: '🔀', preis: 40, text: 'Verknüpft Bedingungen: Es reicht, wenn eine stimmt.' },
   { g: 'Zentrale', id: 'nicht', name: 'Baustein NICHT', icon: '🚫', preis: 40, text: 'Dreht eine Bedingung um.' },
+  { g: 'Schaltplan', id: 'plan', name: 'Schaltplan', icon: '🔗', preis: 400, text: 'Bausteine frei anordnen und mit Linien verbinden. UND ist schon dabei.' },
+  { g: 'Schaltplan', id: 'g_nand', name: 'Baustein NAND', icon: '⊼', preis: 60, braucht: 'plan', text: 'Nur aus, wenn alle Eingänge an sind.' },
+  { g: 'Schaltplan', id: 'g_nor', name: 'Baustein NOR', icon: '⊽', preis: 60, braucht: 'plan', text: 'Nur an, wenn kein Eingang an ist.' },
+  { g: 'Schaltplan', id: 'g_xor', name: 'Baustein XOR', icon: '⊻', preis: 80, braucht: 'plan', text: 'An, wenn genau ein Eingang an ist.' },
+  { g: 'Schaltplan', id: 'g_ein', name: 'Einschaltverzögerung', icon: '⏳', preis: 90, braucht: 'plan', text: 'Geht erst an, wenn das Signal eine Weile anliegt.' },
+  { g: 'Schaltplan', id: 'g_aus', name: 'Ausschaltverzögerung', icon: '⌛', preis: 90, braucht: 'plan', text: 'Bleibt nach dem Signal noch eine Weile an.' },
+  { g: 'Schaltplan', id: 'g_impuls', name: 'Impuls', icon: '⚡', preis: 80, braucht: 'plan', text: 'Macht aus jedem Einschalten ein kurzes Signal.' },
+  { g: 'Schaltplan', id: 'g_merker', name: 'Merker', icon: '📌', preis: 120, braucht: 'plan', text: 'Setzen schaltet an, Rücksetzen schaltet aus.' },
+  { g: 'Schaltplan', id: 'g_zaehler', name: 'Zähler', icon: '🔢', preis: 120, braucht: 'plan', text: 'Geht nach einer bestimmten Zahl von Signalen an.' },
+  { g: 'Schaltplan', id: 'g_hyst', name: 'Hysterese', icon: '🌡️', preis: 150, braucht: 'plan', text: 'Getrennte Temperaturen für an und aus, damit nichts flattert.' },
   { g: 'Zentrale', id: 'bed', name: 'Weitere Bedingung je Regel', icon: '🧩', preis: 45, max: 3, mal: 1.6, text: 'Mehr Karten im Und-Teil einer Regel.' },
   { g: 'Zentrale', id: 'platz', name: 'Weiterer Regelplatz', icon: '📋', preis: 20, max: 34, mal: 1.14, text: 'Platz für eine Regel mehr.' }
 ];
@@ -213,6 +224,86 @@ const DANN = {
   szene:  { name: 'Szene starten', hat: 'szenen', sz: 1 }
 };
 
+/* Kurze Erklärungen hinter dem Fragezeichen */
+const HILFE = {
+  wenn: {
+    bew: 'Löst aus, wenn der Melder nach einer Pause wieder Bewegung sieht. Beispiel: Licht an beim Reinkommen.',
+    ruhe: 'Löst einmal aus, wenn der Melder so lange nichts gesehen hat. Wer still sitzt, zählt als weg.',
+    zeit: 'Löst jeden Tag genau zu dieser Uhrzeit aus.',
+    dunkel: 'Löst abends aus, sobald es draußen dunkel wird. Passt sich der Jahreszeit an.',
+    hell: 'Löst morgens aus, sobald es draußen hell wird. Passt sich der Jahreszeit an.',
+    wecker: 'Löst Montag bis Freitag aus, wenn der Wecker klingelt.',
+    beladen: 'Löst aus, sobald die Maschine gefüllt ist. Gut, um sie gleich zu starten.',
+    fertig: 'Löst aus, wenn das Programm durch ist. Eine Durchsage weiß dann, worum es geht.',
+    watt: 'Löst aus, wenn der Verbrauch unter den Wert sinkt. Beim Einweichen sind es 4 W, fertig ist die Maschine bei 1 W.',
+    muell: 'Löst um 18 Uhr aus, wenn am nächsten Morgen eine Tonne geleert wird.',
+    temp: 'Löst in dem Moment aus, in dem die Temperatur den Wert kreuzt.',
+    fenster: 'Löst aus, wenn das Fenster geöffnet oder geschlossen wird.',
+    tv: 'Löst aus, wenn der Fernseher an- oder ausgeht, egal durch wen.',
+    szene: 'Löst aus, wenn diese Szene startet. So kannst du eine Szene erweitern.'
+  },
+  und: {
+    dunkel: 'Stimmt, solange es draußen dunkel ist. Fensterlose Räume sind auch tagsüber dunkel, das merkt der Sensor nicht.',
+    zwischen: 'Stimmt in diesem Zeitfenster. Es darf über Mitternacht gehen, zum Beispiel 22:00 bis 06:00.',
+    werktag: 'Stimmt Montag bis Freitag.',
+    bewegung: 'Stimmt, wenn in den letzten 5 Minuten Bewegung war.',
+    lampean: 'Stimmt, solange die Lampe an ist, egal wie hell.',
+    rollozu: 'Stimmt, wenn das Rollo ganz unten ist.',
+    wach: 'Stimmt, solange niemand schläft. Schützt vor lauten Geräten bei Nacht.',
+    daheim: 'Stimmt, solange jemand im Haus ist.',
+    voll: 'Stimmt, wenn die Maschine beladen ist. Bei der Spülmaschine ab 60 % voll.',
+    muell: 'Stimmt am Tag vor einer Abholung.',
+    temp: 'Stimmt, solange die Temperatur unter oder über dem Wert liegt.',
+    fenster: 'Stimmt, solange das Fenster offen ist.',
+    tv: 'Stimmt, solange der Fernseher läuft.',
+    musik: 'Stimmt, solange irgendwo Musik läuft.'
+  },
+  dann: {
+    lampe: 'Schaltet oder dimmt die Lampe. 10 % reichen als Nachtlicht, zum Lesen braucht es 40 %.',
+    rollo: 'Fährt das Rollo hoch, halb oder runter. Unten bleibt im Sommer die Hitze draußen.',
+    kaffee: 'Brüht eine Tasse. Nach 90 Minuten ist sie kalt.',
+    start: 'Startet das Gerät. Maschinen müssen vorher beladen sein.',
+    sagen: 'Sagt im ganzen Haus an, was ausgelöst hat. Wer schläft, wird davon wach.',
+    blink: 'Lässt die Lampe 10 Minuten blinken. Das sieht nur, wer im Raum ist.',
+    warten: 'Hält die Regel an und macht danach mit der nächsten Aktion weiter.',
+    heiz: 'Stellt das Thermostat ein. Aufheizen dauert, also früh genug starten.',
+    tv: 'Schaltet den Fernseher. Läuft er abends, setzt sich die Figur gern davor.',
+    musik: 'Spielt Musik. Leise und normal heben die Laune, laut stört nachts alle.',
+    szene: 'Führt alle Aktionen der Szene aus.'
+  },
+  shop: {
+    lampe: 'Beispiel: Wenn Bewegung im Raum, dann Lampe an. Ohne smarte Lampe muss die Figur zum Schalter.',
+    melder: 'Beispiel: 20 Minuten keine Bewegung, dann Licht aus. Auch Umdrehen im Bett und der Saugroboter lösen ihn aus.',
+    rollo: 'Beispiel: Wenn es draußen dunkel wird, Rollo runter. Spart jedes Mal 4 Minuten Kurbeln.',
+    therm: 'Beispiel: Um 5:30 Uhr auf 21 °C, um 20 Uhr auf 17 °C. Ohne Thermostat gibt es nur auf oder zu.',
+    uhr: 'Schaltet Uhrzeit, Zeitfenster und Werktage frei.', helligkeit: 'Schaltet „wird dunkel“, „wird hell“ und „ist dunkel“ frei. Besser als feste Uhrzeiten.',
+    wecker: 'Schaltet „Wecker klingelt“ und „Niemand schläft“ frei. Wochenenden bleiben ruhig.', kaffee: 'Beispiel: Wenn der Wecker klingelt, Kaffee brühen. Dann ist er nach Dusche und Anziehen noch heiß.',
+    kontakt: 'Beispiel: Fenster geht auf, dann Heizung auf 10 °C. Geht es zu, wieder auf 21 °C.', tv: 'Beispiel: Wenn der Fernseher angeht und es dunkel ist, Licht auf 40 % und Rollo runter.',
+    musik: 'Beispiel: Um 16 Uhr leise Musik, die der Figur folgt. Vorher prüfen, ob der Fernseher läuft.', szenen: 'Beispiel: „Gute Nacht“ schaltet alle Lampen aus, fährt die Rollos runter und senkt die Heizung.',
+    keller: 'Spart den Waschsalon, also rund zwei Stunden je Wäsche.', wm: 'Schaltet „beladen“, „fertig“ und „starten“ für die Waschmaschine frei.', tr: 'Schaltet „beladen“, „fertig“ und „starten“ für den Trockner frei.',
+    sm: 'Spart den Abwasch von Hand. Starten lohnt sich ab 60 % Füllung.', robo: 'Beispiel: Um 11 Uhr starten. Fährt auf beiden Etagen, aber nicht im Keller.',
+    mess: 'Schaltet „Verbrauch fällt unter“ frei, auch für Maschinen, die selbst nichts melden.', muell: 'Beispiel: Morgen ist Müllabfuhr, dann Durchsage. So steht immer die richtige Tonne draußen.',
+    laut: 'Schaltet Durchsagen und „Jemand ist zu Hause“ frei. Das Thema kommt aus dem Auslöser.', oder: 'Beispiel: draußen dunkel ODER Rollo unten. Gilt für Karten und Schaltplan.', nicht: 'Beispiel: NICHT zwischen 22 und 6 Uhr. Gilt für Karten und Schaltplan.',
+    bed: 'Jede Regelkarte bekommt Platz für eine Bedingung mehr.', platz: 'Karten und Schaltpläne belegen je einen Platz.', plan: 'Für alles, was mit Karten umständlich wird. Ein Plan belegt einen Regelplatz, egal wie groß er ist.'
+  }
+};
+/* Logikbausteine: z = Zeichen, p = Eingänge, hat = nötiger Kauf */
+const LOGIK = {
+  und:     { name: 'UND', z: '&', p: [''], kurz: 'An, wenn alle Eingänge an sind.', bsp: 'Bewegung UND draußen dunkel: Licht nur, wenn man es braucht.' },
+  oder:    { name: 'ODER', z: '≥1', p: [''], hat: 'oder', kurz: 'An, wenn mindestens ein Eingang an ist.', bsp: 'Bewegung im Bad ODER im Flur.' },
+  nicht:   { name: 'NICHT', z: '1', p: [''], hat: 'nicht', neg: 1, kurz: 'Dreht das Signal um: aus „an“ wird „aus“ und umgekehrt.', bsp: 'NICHT Fernseher läuft.' },
+  nand:    { name: 'NAND', z: '&', p: [''], hat: 'g_nand', neg: 1, kurz: 'Nur aus, wenn alle Eingänge an sind.', bsp: 'Heizung an, außer Fenster offen und Sommer zugleich.' },
+  nor:     { name: 'NOR', z: '≥1', p: [''], hat: 'g_nor', neg: 1, kurz: 'Nur an, wenn kein Eingang an ist.', bsp: 'Weder Bewegung unten noch oben: alles aus.' },
+  xor:     { name: 'XOR', z: '=1', p: [''], hat: 'g_xor', kurz: 'An, wenn genau ein Eingang an ist.', bsp: 'Fernseher oder Musik, aber nicht beides.' },
+  ein:     { name: 'Ein-Verzögerung', z: '⏳', p: [''], hat: 'g_ein', zeit: 1, kurz: 'Geht erst an, wenn das Signal so lange anliegt.', bsp: 'Fenster 15 Minuten offen: Durchsage.' },
+  aus:     { name: 'Aus-Verzögerung', z: '⌛', p: [''], hat: 'g_aus', zeit: 1, kurz: 'Bleibt nach dem Signal noch so lange an.', bsp: 'Treppenlicht: 5 Minuten nach der letzten Bewegung aus.' },
+  impuls:  { name: 'Impuls', z: '⚡', p: [''], hat: 'g_impuls', kurz: 'Macht aus jedem Einschalten ein Signal von einer Minute.', bsp: 'Den Roboter nur einmal starten, auch wenn das Signal anliegt.' },
+  merker:  { name: 'Merker', z: 'SR', p: ['S', 'R'], hat: 'g_merker', kurz: 'S schaltet an und bleibt an, bis R kommt. R gewinnt.', bsp: 'S: Fernseher an. R: Schlafenszeit.' },
+  zaehler: { name: 'Zähler', z: '123', p: ['+', 'R'], hat: 'g_zaehler', zahl: 1, kurz: 'Geht an, wenn an + genug Signale kamen. R stellt auf 0.', bsp: 'Nach 3 Mal Bewegung in der Nacht: Nachtlicht an.' },
+  hyst:    { name: 'Hysterese', z: '⇅', p: [], hat: 'g_hyst', hyst: 1, kurz: 'Unter dem ersten Wert an, über dem zweiten aus. Dazwischen bleibt es, wie es ist.', bsp: 'Unter 18 °C heizen, erst über 21 °C aufhören.' }
+};
+const VERZ = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 120, 240];
+
 const PANNEN = {
   klo_dunkel:   ['🚽', 'Sitzung im Dunkeln', '{n} sitzt still auf dem Klo. Das Haus meint: niemand da. Licht aus.', 'Längere Wartezeit bei „Keine Bewegung“.'],
   dusche_dunkel:['🚿', 'Blindes Duschen', 'Hinter der Duschwand sieht der Melder nichts. {n} sucht das Shampoo jetzt nach Gefühl.', 'Duschen dauert rund 12 Minuten.'],
@@ -249,6 +340,9 @@ const PANNEN = {
   cliffhanger:  ['📺', 'Cliffhanger', 'Mitten im Satz ist der Fernseher aus. {n} wird nie erfahren, wer es war.', 'Schalte den Fernseher nicht nach der Uhr aus.'],
   kakofonie:    ['🎺', 'Krimi mit Blasmusik', 'Fernseher und Musik laufen gleichzeitig. Der Kommissar muss gegen eine Trompete anreden.', 'Wenn der Fernseher angeht, Musik aus.'],
   tvleer:       ['🪴', 'Fernsehen für die Pflanze', 'Seit einer Stunde läuft eine Serie, und niemand schaut zu. Nur die Pflanze kennt jetzt alle Folgen.', 'Schalte ihn nur an, wenn auch jemand da und wach ist.'],
+  rueckkopplung:['🔁', 'Rückkopplung', 'Der Schaltplan schaltet sich selbst an und aus und an und aus. Die Sicherung hat Mitleid und fliegt raus.', 'Eine Lampe darf sich nicht über „Lampe ist an“ selbst ausschalten. Eine Verzögerung dazwischen hilft.'],
+  ewig:         ['🕯️', 'Ewiges Licht', 'Seit einem ganzen Tag brennt die Lampe. Der Merker hat sich alles gemerkt, nur nicht das Ausschalten.', 'Ein Merker braucht auch ein Signal an R.'],
+  zweichefs:    ['🥊', 'Zwei Chefs, eine Lampe', 'Der Schaltplan sagt an, die Regelkarte sagt aus. {n} schaut dem Streit zu.', 'Je Lampe nur Karten oder nur Schaltplan.'],
   zuspaet:      ['💦', 'Zu spät', 'Es war dringend. Jetzt nicht mehr.', '{n} rechtzeitig aufs Klo lassen.']
 };
 
@@ -275,6 +369,9 @@ const ZIELE = [
   ['luft3', 'Dreimal gelüftet, ohne die Straße zu heizen', 100],
   ['film', 'Ein perfekter Filmabend', 120],
   ['szene1', 'Baue deine erste Szene', 60],
+  ['plan1', 'Schalte deinen ersten Schaltplan ein', 60],
+  ['plan5', 'Ein laufender Schaltplan mit 5 Logikbausteinen', 100],
+  ['merker1', 'Ein Merker wird gesetzt und wieder zurückgesetzt', 80],
   ['hand0h', 'Ein Tag ohne Handgriff, trotz Haushalt', 300]
 ];
 
