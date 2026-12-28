@@ -52,7 +52,7 @@ function tageslicht(m = tagMin()) {
   return clamp(Math.min((m - s.auf + 25) / 50, (s.unter + 25 - m) / 50), 0, 1);
 }
 const lampenLicht = v => v >= 100 ? 1 : v >= 40 ? .62 : v > 0 ? .32 : 0;
-const tagImRaum = r => tageslicht() * (r === 'flur' ? .22 : (1 - .93 * S.rollo[r].p) * (r === 'keller' ? .5 : 1));
+const tagImRaum = (r, p = S.rollo[r].p) => tageslicht() * (r === 'flur' ? .22 : (1 - .93 * p) * (r === 'keller' ? .5 : 1));
 const helligkeit = r => r === 'aussen' ? 1 : Math.max(tagImRaum(r), lampenLicht(S.lampe[r].v));
 const draussenDunkel = () => tageslicht() < .4;
 const raumBei = (fl, x) => fl === -1 ? (x < 210 ? 'arbeit' : x < 296 ? 'flur' : 'hobby') : fl === 2 ? 'keller' : fl === 1 ? (x < 296 ? 'wohn' : 'kueche') : x < 210 ? 'schlaf' : x < 296 ? 'flur' : 'bad';
@@ -140,7 +140,7 @@ function setLampe(r, v, by) {
       return false;
     }).some(Boolean);
     if (getroffen) return;
-    if (tagL >= .6 && !alt) panne('festlicht');
+    if (tagImRaum(r, Math.max(S.rollo[r].p, S.rollo[r].z)) >= .6 && !alt) panne('festlicht'); // fährt das Rollo gerade runter, zählt es schon als unten
     else if (quelle === 'robo' && r !== 'flur' && !imRaum(r).length && !alt && tagL < .3) panne('geisterlicht');
   } else {
     if (L.nutz && !wachIn(r).length) { gespart(1, 2, 'Licht aus'); ziel('aus1'); }

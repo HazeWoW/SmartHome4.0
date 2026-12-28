@@ -158,7 +158,8 @@ function plKnotenBlatt(n) {
   const L = LOGIK[n.t], M = n.t === 'wenn' ? WENN : n.t === 'ist' ? UND : DANN_PLAN, o = n.t === 'out' ? n.a : n.b, sl = (k, l, v) => `<select data-q="${k}">${opt(l, v)}</select>`; let h;
   if (L) h = `<div class="zeile"><h3>${L.name} ${frage('logik', n.t, L.name)}</h3><button class="weg" data-plz aria-label="Schließen">✕</button></div><p class="grau">${L.kurz}</p>` + (L.zeit ? `<label class="feld">Dauer${sl('m', VERZ.map(m => [m, minText(m)]), n.m)}</label>` : L.zahl ? `<label class="feld">Anzahl${sl('n', [2, 3, 4, 5, 6, 8, 10].map(x => [x, x + ' Signale']), n.n)}</label>` : L.hyst ? `<div class="paar">${sl('r', raeumeMit('therm').map(r => [r, RAUM[r].name]), n.r)}</div><div class="paar"><label class="feld">An unter${sl('an', GRAD.map(g => [g, g + ' °C']), n.an)}</label><label class="feld">Aus über${sl('aus', GRAD.map(g => [g, g + ' °C']), n.aus)}</label></div>` : '');
   else h = `<div class="zeile"><h3>${n.t === 'wenn' ? 'Ereignis' : n.t === 'ist' ? 'Zustand' : 'Ausgang'}</h3><button class="weg" data-plz aria-label="Schließen">✕</button></div>` + felder(M, o, 'x') + (n.t === 'out' ? (gegen(o) ? `<label class="feld">Wenn das Signal weggeht${sl('f', [['aus', 'wieder ausschalten'], ['nichts', 'nichts tun']], n.f)}</label>` : '') + `<label class="feld">Verzögert${sl('nach', [[0, 'sofort'], ...VERZ.map(m => [m, 'nach ' + minText(m)])], n.nach || 0)}</label>` : n.t === 'wenn' ? '<button class="neben" id="pltest">Signal testen</button>' : '');
-  plBlatt(h + plSatz(n) + `<div class="paar"><button class="neben" id="plkop">Kopieren</button><button class="neben rotT" id="plweg">Löschen</button></div>`);
+  plBlatt(h + plSatz(n) + `<div class="paar"><button class="neben" id="plkop">Kopieren</button><button class="neben rotT" id="plweg">Löschen</button></div>${pl.P.l.some(l => l.a === n.id || l.b === n.id) ? '<button class="neben" id="plkette">Kette kopieren</button>' : ''}`);
+  if ($('#plkette')) $('#plkette').onclick = () => kettenFenster(n);
   const B = $('#plb'); plZeige(n);
   B.querySelectorAll('[data-p]').forEach(e => e.onchange = () => {
     const k = e.dataset.p.split('.').pop(); merk(); if (e.type === 'time') { const [a, b] = e.value.split(':'); if (e.value) o[k] = +a * 60 + +b; n.s = {}; return geaendert(); }
@@ -168,5 +169,41 @@ function plKnotenBlatt(n) {
   if ($('#pltest')) $('#pltest').onclick = () => { (n.s = n.s || {}).bis = S.t + 1; if (!tempo) toast('Das Spiel steht auf Pause', 'fehler'); };
   $('#plkop').onclick = () => { const c = JSON.parse(JSON.stringify(n)); delete c.id; delete c.s; delete c.x; delete c.y; plNeuerKnoten(c); };
   $('#plweg').onclick = () => { merk(); pl.P.k = pl.P.k.filter(q => q !== n); pl.P.l = pl.P.l.filter(l => l.a !== n.id && l.b !== n.id); pl.sel = null; plBlatt(''); geaendert(); };
+}
+
+/* ---------- Ganze Kette kopieren ---------- */
+function kette(P, n, alles) { // alle Bausteine vor n (oder alle verbundenen)
+  const da = new Set([n.id]), offen = [n.id]; while (offen.length) { const x = offen.pop(); P.l.forEach(l => { [[l.b, l.a], ...(alles ? [[l.a, l.b]] : [])].forEach(([von, zu]) => { if (von === x && !da.has(zu)) { da.add(zu); offen.push(zu); } }); }); }
+  return P.k.filter(k => da.has(k.id));
+}
+const knDef = n => n.t === 'wenn' ? WENN[n.b.typ] : n.t === 'ist' ? UND[n.b.typ] : n.t === 'out' ? DANN[n.a.typ] : null;
+const knTeil = n => n.t === 'out' ? n.a : n.b || n; // hier stehen Raum und Werte
+const knRaeume = n => { const o = knTeil(n); return [o.r, o.ort].filter(r => RAUM[r]); };
+function raumFehlt(K, von, nach) { // was braucht die Kette im neuen Raum, das es dort nicht gibt?
+  const f = new Set(), G = { lampe: 'smarte Lampe', melder: 'Bewegungsmelder', rollo: 'Rollomotor', therm: 'Thermostat' };
+  K.forEach(n => { const o = knTeil(n), D = knDef(n); if (o.r === von) { const p = D ? D.raum : 'therm'; if (p) { if (!hatRaum(p, nach)) f.add(G[p]); } else if (D.fr && !WARM.includes(nach)) f.add('Fenster'); } if (o.ort === von && !ORTE.some(x => x[0] === nach)) f.add('Musik'); }); return [...f];
+}
+function ketteKopieren(P, K, raum, neu) { // raum = { alter Raum: neuer Raum }, neu = eigener Plan
+  const Z = neu ? planNeu('') : P, id = {}, y0 = Math.min(...K.map(n => n.y)), x0 = Math.min(...K.map(n => n.x)), dy = neu ? -y0 : Math.ceil((Math.max(...P.k.map(n => n.y)) - y0 + 108) / 10) * 10, dx = neu ? -x0 : 0;
+  const linien = P.l.filter(l => K.some(n => n.id === l.a) && K.some(n => n.id === l.b)), neue = K.map(n => { const c = JSON.parse(JSON.stringify(n)), o = knTeil(c); delete c.s; id[n.id] = c.id = Z.nid++; c.x += dx; c.y += dy; if (raum[o.r]) o.r = raum[o.r]; if (raum[o.ort]) o.ort = raum[o.ort]; return c; });
+  Z.k.push(...neue); linien.forEach(l => Z.l.push({ a: id[l.a], b: id[l.b], p: l.p })); planGeaendert(Z);
+  if (neu) { const w = Object.keys(raum).filter(r => raum[r] !== r); let t = P.name; w.forEach(r => t = t.replace(RAUM[r].name, RAUM[raum[r]].name)); if (t === P.name) t = P.name.slice(0, 26) + ' ' + (w.length ? RAUM[raum[w[0]]].name : 'Kopie'); Z.name = t.slice(0, 40); }
+  return Z;
+}
+function kettenFenster(n) {
+  const P = pl.P, platz = S.regeln.length + S.plaene.length < anzahl('platz'), w = { alles: kette(P, n).length < 2, neu: false, raum: {} }; blatt = true;
+  const male2 = () => {
+    const K = kette(P, n, w.alles), R = [...new Set(K.flatMap(knRaeume))], wahl2 = (k, l) => `<div class="wahl breit">${l.map(([v, t, zu]) => `<button data-kw="${k}" data-v="${v}" class="${String(+w[k]) === String(v) ? 'an' : ''}" ${zu ? 'disabled' : ''}>${t}</button>`).join('')}</div>`, bis = kette(P, n).length, ges = kette(P, n, true).length;
+    $('#dialog').innerHTML = `<div class="dbox"><h2>Kette kopieren</h2><div class="feld">Was${wahl2('alles', [[0, 'Weg bis hier (' + bis + ')', bis < 2], [1, 'Alles Verbundene (' + ges + ')']])}</div>
+      ${R.map(r => { const l = sicht().filter(q => q !== r).map(q => { const f = raumFehlt(K, r, q); return [q, RAUM[q].name + (f.length ? ' – fehlt: ' + f.join(', ') : ''), f.length]; }); if (!l.some(q => q[0] === w.raum[r] && !q[2])) delete w.raum[r]; return `<label class="feld">Raum ${esc(RAUM[r].name)} wird zu<select data-kr="${r}">${opt([[r, RAUM[r].name + ' (gleich lassen)'], ...l.sort((a, b) => !!a[2] - !!b[2])], w.raum[r] || r)}</select></label>`; }).join('')}
+      <div class="feld">Wohin${wahl2('neu', [[0, 'In diesen Plan'], [1, platz ? 'Neuer Plan' : 'Kein Platz frei', !platz]])}</div>
+      <button class="haupt" id="kja">${K.length} Bausteine kopieren</button><button class="neben" id="knein">Abbrechen</button></div>`; $('#dialog').hidden = false;
+    $('#dialog').querySelectorAll('[data-kw]').forEach(b => b.onclick = () => { w[b.dataset.kw] = !!+b.dataset.v; male2(); });
+    $('#dialog').querySelectorAll('[data-kr]').forEach(e => e.onchange = () => { w.raum[e.dataset.kr] = e.value; });
+    $('#knein').onclick = zu; $('#kja').onclick = () => {
+      if (w.neu) { const Z = ketteKopieren(P, K, w.raum, true); S.plaene.push(Z); zu(); speichern(); plAuf(Z.id); return toast('Neuer Plan angelegt, er ist noch aus'); }
+      merk(); ketteKopieren(P, K, w.raum, false); pl.sel = pl.von = null; zu(); plBlatt(''); geaendert(); plFit(.3); plStatus(); toast(K.length + ' Bausteine kopiert');
+    };
+  }; male2();
 }
 window.addEventListener('resize', () => { if (pl) setTimeout(() => pl && plFit(), 120); });
