@@ -1,9 +1,8 @@
 'use strict';
 /* SmartHome 4.0 – Zeichnung (Puppenhaus), Welt 440 x 440 */
 const WELT = { w: 514, get o() { return S.hat.dach ? -178 : 0; }, get u() { return S.hat.keller ? 524 : 436; }, get h() { return this.u - this.o; } }; // o = oberer, u = unterer Rand; rechts Platz für Tonnen
-const TUEREN = [['schlaf', 'flur', 0, 206], ['flur', 'bad', 0, 292], ['wohn', 'kueche', 1, 292], ['arbeit', 'flur', -1, 206], ['flur', 'hobby', -1, 292]];
+const TUEREN = [['schlaf', 'flur', 0, 206], ['flur', 'bad', 0, 292], ['wohn', 'kueche', 1, 292], ['arbeit', 'dflur', -1, 206], ['dflur', 'hobby', -1, 292]];
 const tueren = () => TUEREN.filter(t => t[2] >= 0 || S.hat.dach);
-const zonen = r => r === 'flur' && S.hat.dach ? [-1, 0] : [RAUM[r].f]; // der Flur geht über zwei Etagen
 const deckeY = r => r === 'keller' ? 414 : BODEN[RAUM[r].f] - 170;
 const raumH = r => r === 'keller' ? 100 : 170;
 const sicht = () => RAEUME.filter(r => (r !== 'keller' || S.hat.keller) && (!RAUM[r].dach || S.hat.dach));
@@ -105,8 +104,9 @@ function moebelFlur(c) {
   const b = 226; raumWand(c, 'flur', '#e3cda6', '#d6ba8c'); dielen(c, 214, 292, b); c.save(); c.translate(34, 0);
   c.fillStyle = '#5d463a'; c.fillRect(200, b - 4, 26, 6); linie(c, [[199, b - 3], [199, b - 32], [224, b - 32]], 2.2, '#6f472e'); for (let x = 205; x < 224; x += 6) linie(c, [[x, b - 31], [x, b - 3]], 1, '#8a5a3a');
   c.restore();
-  // Garderobe, Bild, Läufer
-  rr(c, 218, b - 100, 15, 3, 1, '#7e5236'); [[220, '#b8573a', 30], [226, '#54788a', 34]].forEach(([x, f, h]) => { rr(c, x - 2, b - 97, 8, h, 3, f); }); rr(c, 264, b - 118, 18, 22, 1.5, '#8a5f3e'); rr(c, 266, b - 116, 14, 18, 1, '#f0e2c6'); c.fillStyle = '#54788a'; c.beginPath(); c.moveTo(266, b - 98); c.lineTo(272, b - 109); c.lineTo(280, b - 98); c.fill(); rr(c, 264, b - 4, 26, 3, 1, '#b8573a');
+  // Garderobe, Bild, Läufer (mit Treppe ins Dachgeschoss rückt beides nach rechts)
+  const dg = S.hat.dach; if (dg) treppe(c, b); c.save(); c.translate(dg ? 50 : 0, dg ? 12 : 0);
+  rr(c, 218, b - 100, 15, 3, 1, '#7e5236'); [[220, '#b8573a', 30], [226, '#54788a', 34]].forEach(([x, f, h]) => { rr(c, x - 2, b - 97, 8, h, 3, f); }); c.restore(); c.save(); c.translate(dg ? 6 : 0, dg ? -4 : 0); rr(c, 264, b - 118, 18, 22, 1.5, '#8a5f3e'); rr(c, 266, b - 116, 14, 18, 1, '#f0e2c6'); c.fillStyle = '#54788a'; c.beginPath(); c.moveTo(266, b - 98); c.lineTo(272, b - 109); c.lineTo(280, b - 98); c.fill(); c.restore(); rr(c, 264, b - 4, 26, 3, 1, '#b8573a');
 }
 function decke(c, voll, farbe) {
   const b = 226, h = voll ? 17 : 11; c.beginPath(); c.moveTo(voll ? 80 : 88, b - 16); c.lineTo(voll ? 80 : 88, b - 27); c.quadraticCurveTo(voll ? 90 : 100, b - 25 - h, 112, b - 26 - h * .6); c.quadraticCurveTo(132, b - 36, 139, b - 28); c.lineTo(139, b - 14); c.closePath(); c.fillStyle = farbe || '#c4694a'; c.fill();
@@ -150,7 +150,9 @@ function moebelWohn(c, T) {
   if (!tut('gitarre')) gitarre(c, 38, b - 96, -.1);
   if (S.hat.laut) { rr(c, 22, b - 33, 9, 10, 3, '#4b5156'); kreis(c, 26.500, b - 28, 2.6, '#8fb9cc'); }
   if (S.hat.keller) { rr(c, 236, b - 4, 28, 4, 1, '#6f472e'); c.fillStyle = '#d9b98a'; c.fillRect(247, b - 3, 6, 1.4); }
-  // Treppe
+  treppe(c, b);
+}
+function treppe(c, b) {
   c.save(); c.translate(34, 0); const n = 9; for (let i = 0; i < n; i++) { const x = 188 + i * 5, y = b - 4 - i * 19.4; c.fillStyle = '#7e5236'; c.fillRect(x, y - 3, 13, 3); c.fillStyle = 'rgba(90,55,35,.28)'; c.fillRect(x + 1, y, 11, i ? 16 : 3); }
   linie(c, [[186, b - 34], [229, b - 170]], 2, '#6f472e'); c.restore();
 }
@@ -334,8 +336,8 @@ function noten(c) { if (!S.musik.v) return; c.font = (S.musik.v >= 90 ? 15 : 11)
 /* ---------- Licht ---------- */
 function lichtSchicht() {
   lx.setTransform(1, 0, 0, 1, 0, 0); lx.clearRect(0, 0, lay.width, lay.height); lx.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * cv._ox, DPR * cv._oy);
-  sicht().forEach(r => zonen(r).forEach(zf => {
-    const R = RAUM[r], y = r === 'keller' ? deckeY(r) : BODEN[zf] - 170, H = raumH(r) + 6, w = R.x1 - R.x0, d = (1 - tagImRaum(r)) * (r === 'flur' && tageslicht() > .4 ? .72 : 1), v = lampeV(r); lx.save(); if (zf < 0) { giebel(lx); lx.clip(); } lx.beginPath(); lx.rect(R.x0, y, w, H); lx.clip();
+  sicht().forEach(r => [RAUM[r].f].forEach(zf => {
+    const R = RAUM[r], y = r === 'keller' ? deckeY(r) : BODEN[zf] - 170, H = raumH(r) + 6, w = R.x1 - R.x0, d = (1 - tagImRaum(r)) * (istFlur(r) && tageslicht() > .4 ? .72 : 1), v = lampeV(r); lx.save(); if (zf < 0) { giebel(lx); lx.clip(); } lx.beginPath(); lx.rect(R.x0, y, w, H); lx.clip();
     lx.globalCompositeOperation = 'source-over'; lx.fillStyle = 'rgba(17,20,46,' + (.8 * d) + ')'; lx.fillRect(R.x0, y, w, H);
     lx.globalCompositeOperation = 'destination-out'; const loch = (x, yy, rad, a) => { const g = lx.createRadialGradient(x, yy, 2, x, yy, rad); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(.55, 'rgba(0,0,0,' + a * .82 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); lx.fillStyle = g; lx.fillRect(R.x0, y, w, H); };
     if (v) loch(R.lampe, y + 40, v >= 100 ? 290 : v >= 40 ? 215 : 135, v >= 100 ? 1 : v >= 40 ? .85 : .6);
@@ -344,7 +346,7 @@ function lichtSchicht() {
   }));
   tueren().forEach(([a, b, i, tx]) => { const d = 1 - Math.max(helligkeit(a), helligkeit(b)) * .9; lx.fillStyle = 'rgba(17,20,46,' + .8 * d + ')'; lx.fillRect(tx, BODEN[i] - 86, 8, 88); });
   cx.save(); cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(lay, 0, 0); cx.restore();
-  sicht().forEach(r => { const v = lampeV(r); if (v) zonen(r).forEach(zf => {
+  sicht().forEach(r => { const v = lampeV(r); if (v) [RAUM[r].f].forEach(zf => {
     const R = RAUM[r], y = r === 'keller' ? deckeY(r) : BODEN[zf] - 170; const d = 1 - tagImRaum(r) * .8, k = v >= 100 ? 1 : v >= 40 ? .7 : .45;
     cx.save(); if (zf < 0) { giebel(cx); cx.clip(); } cx.beginPath(); cx.rect(R.x0, y, R.x1 - R.x0, raumH(r) + 2); cx.clip(); const g = cx.createRadialGradient(R.lampe, y + 34, 2, R.lampe, y + 40, 150 * k + 30); g.addColorStop(0, 'rgba(255,214,130,' + .5 * k * d + ')'); g.addColorStop(.25, 'rgba(255,190,100,' + .2 * k * d + ')'); g.addColorStop(1, 'rgba(255,170,80,0)'); cx.fillStyle = g; cx.fillRect(R.x0, y, R.x1 - R.x0, raumH(r) + 2); cx.restore();
   }); });

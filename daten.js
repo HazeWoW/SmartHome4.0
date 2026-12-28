@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.4.3';
+const VERSION = '1.4.4';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {
@@ -82,15 +82,16 @@ const CFG_FELDER = [
 
 const RAUM = {
   schlaf: { name: 'Schlafzimmer', im: 'im Schlafzimmer', f: 0, x0: 16, x1: 206, win: [76, 130], sw: 201, lampe: 142, heiz: 170 },
-  flur:   { name: 'Flur',         im: 'im Flur',         f: 0, x0: 214, x1: 292, sw: 286, lampe: 253 },
+  flur:   { get name() { return S && S.hat.dach ? 'Flur OG' : 'Flur'; }, get im() { return 'im ' + this.name; }, f: 0, x0: 214, x1: 292, sw: 286, lampe: 253 },
   bad:    { name: 'Bad',          im: 'im Bad',          f: 0, x0: 300, x1: 466, win: [368, 402], sw: 310, lampe: 348, heiz: 358 },
   wohn:   { name: 'Wohnzimmer',   im: 'im Wohnzimmer',   f: 1, x0: 16, x1: 292, win: [92, 150], sw: 284, lampe: 140, heiz: 202 },
   kueche: { name: 'Küche',        im: 'in der Küche',    f: 1, x0: 300, x1: 466, win: [348, 394], sw: 310, lampe: 338, heiz: 330 },
   keller: { name: 'Keller',       im: 'im Keller',       f: 2, x0: 16, x1: 466, sw: 210, lampe: 326 },
   arbeit: { name: 'Arbeitszimmer', im: 'im Arbeitszimmer', f: -1, x0: 16, x1: 206, sw: 201, lampe: 120, dach: 1 },
+  dflur:  { name: 'Flur DG',      im: 'im Flur DG',      f: -1, x0: 214, x1: 292, sw: 286, lampe: 253, dach: 1 },
   hobby:  { name: 'Hobbyraum',    im: 'im Hobbyraum',    f: -1, x0: 300, x1: 466, sw: 310, lampe: 366, dach: 1 }
 };
-const RAEUME = Object.keys(RAUM);
+const RAEUME = Object.keys(RAUM), istFlur = r => r === 'flur' || r === 'dflur';
 const BODEN = [226, 406, 514]; BODEN[-1] = 46; // -1 = Dachgeschoss
 const TUER = 171; // Haustür im Wohnzimmer
 const TREPPE = { u: 218, o: 262 };
@@ -100,7 +101,7 @@ const LUFTRAUM = [...WARM, 'arbeit', 'hobby', 'keller'], LUEFTER = ['arbeit', 'h
 
 /* Haustiere: [Symbol, Standardname, Art] */
 const TIERE = { katze: ['🐈', 'Minka', 'Katze'], hund: ['🐕', 'Balu', 'Hund'], papagei: ['🦜', 'Coco', 'Papagei'], hamster: ['🐹', 'Krümel', 'Hamster'], fische: ['🐠', 'Blubb', 'Fische'] };
-const KATZENPLATZ = [['wohn', 118, 27], ['wohn', 205, 0], ['wohn', 121, 72], ['schlaf', 126, 31], ['schlaf', 37, 98], ['kueche', 452, 96], ['kueche', 371, 72], ['bad', 340, 41], ['flur', 270, 0], ['arbeit', 126, 38], ['hobby', 346, 34]]; // Raum, Stelle, Höhe
+const KATZENPLATZ = [['wohn', 118, 27], ['wohn', 205, 0], ['wohn', 121, 72], ['schlaf', 126, 31], ['schlaf', 37, 98], ['kueche', 452, 96], ['kueche', 371, 72], ['bad', 340, 41], ['flur', 270, 0], ['arbeit', 126, 38], ['dflur', 270, 0], ['hobby', 346, 34]]; // Raum, Stelle, Höhe
 const HUNDEPLATZ = [['wohn', 205, 0], ['wohn', 60, 0], ['flur', 272, 0], ['kueche', 410, 0], ['schlaf', 150, 0]];
 /* v = Versatz, wenn dort schon jemand ist */
 /* still = Bewegungsmelder sieht kaum etwas; frei = zählt als Freizeit; licht = nötige Helligkeit */
@@ -153,7 +154,7 @@ const BEFEHLE = [
 const SHOP = [
   { g: 'Ausbau', id: 'dach', name: 'Dachgeschoss', icon: '🏠', preis: 600, text: 'Zwei neue Räume: Arbeitszimmer und Hobbyraum. Unten wird Platz für ein Doppelbett.' },
   { g: 'Ausbau', id: 'partner', name: 'Partner zieht ein', icon: '🧑‍🤝‍🧑', preis: 500, braucht: 'dach', text: 'Eine zweite Person mit eigenem Rhythmus. Name und Aussehen stellst du unter Figur ein.' },
-  ...['arbeit', 'hobby'].flatMap(r => [
+  ...['arbeit', 'dflur', 'hobby'].flatMap(r => [
     { g: 'Ausbau', id: 'lampe_' + r, name: 'Smarte Lampe ' + RAUM[r].name, icon: '💡', preis: 100, braucht: 'dach', text: 'Lässt sich über Regeln schalten und dimmen.' },
     { g: 'Ausbau', id: 'melder_' + r, name: 'Bewegungsmelder ' + RAUM[r].name, icon: '👁️', preis: 100, braucht: 'dach', text: 'Sieht Bewegung – aber niemanden, der still sitzt.' }]),
   { g: 'Haustiere', id: 'katze', name: 'Katze', icon: '🐈', preis: 250, text: 'Macht, was sie will. Läuft vor jeden Melder und will ständig rein und raus.' },
@@ -168,12 +169,12 @@ const SHOP = [
   { g: 'Licht', id: 'lampe_schlaf', name: 'Smarte Lampe Schlafzimmer', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_kueche', name: 'Smarte Lampe Küche', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_wohn', name: 'Smarte Lampe Wohnzimmer', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
-  { g: 'Licht', id: 'lampe_flur', name: 'Smarte Lampe Flur', icon: '💡', preis: 90, text: 'Der Flur hat kein Fenster. Ein Nachtlicht rettet Zehen.' },
+  { g: 'Licht', id: 'lampe_flur', get name() { return 'Smarte Lampe ' + RAUM.flur.name; }, icon: '💡', preis: 90, text: 'Der Flur hat kein Fenster. Ein Nachtlicht rettet Zehen.' },
   { g: 'Sensoren', id: 'melder_bad', name: 'Bewegungsmelder Bad', icon: '👁️', preis: 35, text: 'Sieht Bewegung – aber niemanden, der still sitzt.' },
   { g: 'Sensoren', id: 'melder_schlaf', name: 'Bewegungsmelder Schlafzimmer', icon: '👁️', preis: 35, text: 'Achtung: Umdrehen im Schlaf ist auch Bewegung.' },
   { g: 'Sensoren', id: 'melder_kueche', name: 'Bewegungsmelder Küche', icon: '👁️', preis: 35, text: 'Sieht Bewegung – aber niemanden, der still sitzt.' },
   { g: 'Sensoren', id: 'melder_wohn', name: 'Bewegungsmelder Wohnzimmer', icon: '👁️', preis: 35, text: 'Wer lange still liest, wird leicht übersehen.' },
-  { g: 'Sensoren', id: 'melder_flur', name: 'Bewegungsmelder Flur', icon: '👁️', preis: 110, text: 'Hier kommt jeder vorbei, der nach oben oder ins Bad will.' },
+  { g: 'Sensoren', id: 'melder_flur', get name() { return 'Bewegungsmelder ' + RAUM.flur.name; }, icon: '👁️', preis: 110, text: 'Hier kommt jeder vorbei, der nach oben oder ins Bad will.' },
   { g: 'Sensoren', id: 'uhr', name: 'Zeitplan-Modul', icon: '🕖', preis: 30, text: 'Uhrzeiten als Auslöser und Zeitfenster als Bedingung.' },
   { g: 'Sensoren', id: 'helligkeit', name: 'Helligkeitssensor außen', icon: '🌗', preis: 45, text: 'Weiß, ob es draußen hell oder dunkel ist – auch wenn die Tage kürzer werden.' },
   { g: 'Sensoren', id: 'wecker', name: 'Smarter Wecker', icon: '⏰', preis: 55, text: 'Löst Regeln aus und weiß, ob jemand schläft.' },
@@ -222,7 +223,7 @@ const DIMM = [[100, '100 %'], [40, '40 %'], [10, '10 % (Nachtlicht)'], [0, 'aus'
 const GER = { wm: 'Waschmaschine', tr: 'Trockner', sm: 'Spülmaschine', robo: 'Saugroboter' };
 const GRAD = [10, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28];
 const LAUT = [[20, 'leise'], [50, 'normal'], [90, 'laut'], [0, 'aus']];
-const ORTE = [['folgt', 'folgt der Figur'], ['haus', 'ganzes Haus'], ...RAEUME.filter(r => r !== 'keller' && r !== 'flur').map(r => [r, RAUM[r].name])];
+const ORTE = [['folgt', 'folgt der Figur'], ['haus', 'ganzes Haus'], ...RAEUME.filter(r => r !== 'keller' && !istFlur(r)).map(r => [r, RAUM[r].name])];
 const WATT = [2, 5, 10, 50];
 const WARTE = [5, 10, 15, 30, 60, 120, 240, 480];
 const TONNEN = { bio: ['Bio', '#7a5a3a'], gelb: ['Gelbe Tonne', '#d9b23c'], rest: ['Restmüll', '#55595d'], papier: ['Papier', '#4c7396'] };

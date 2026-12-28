@@ -39,7 +39,7 @@ function neu(alt) {
     hat: { lampe_bad: 1, melder_bad: 1, platz: 2, bed: 1 }, kauf: 0,
     lampe, rollo, beweg, kaffee: { st: 'leer', t: 0, by: 'hand' },
     regeln: [], rid: 1, log: [], album: {}, ziele: {}, tag: neuerTag(), verlauf: [], sumGespart: 0, hell: null, intro: 0, neu11: 1, warte: [],
-    H: neuH(cfg.wecker + 3 * 1440), umbau: 12, neu12: 1, neu13: 1, neu14: 1, neu142: 1, neu143: 1, handG: [], lueftTage: 0, p2: null, tiere: {}, klappe: 1, futterTage: 0, ...neuW()
+    H: neuH(cfg.wecker + 3 * 1440), umbau: 12, neu12: 1, neu13: 1, neu14: 1, neu142: 1, neu143: 1, neu144: 1, handG: [], lueftTage: 0, p2: null, tiere: {}, klappe: 1, futterTage: 0, ...neuW()
   };
 }
 
@@ -53,11 +53,11 @@ function tageslicht(m = tagMin()) {
   return clamp(Math.min((m - s.auf + 25) / 50, (s.unter + 25 - m) / 50), 0, 1);
 }
 const lampenLicht = v => v >= 100 ? 1 : v >= 40 ? .62 : v > 0 ? .32 : 0;
-const tagImRaum = (r, p = S.rollo[r].p) => tageslicht() * (r === 'flur' ? .22 : (1 - .93 * p) * (r === 'keller' ? .5 : 1));
+const tagImRaum = (r, p = S.rollo[r].p) => tageslicht() * (istFlur(r) ? .22 : (1 - .93 * p) * (r === 'keller' ? .5 : 1));
 const helligkeit = r => r === 'aussen' ? 1 : Math.max(tagImRaum(r), lampenLicht(S.lampe[r].v));
 const tierDa = id => !!S.tiere[id];
 const draussenDunkel = () => tageslicht() < .4;
-const raumBei = (fl, x) => fl === -1 ? (x < 210 ? 'arbeit' : x < 296 ? 'flur' : 'hobby') : fl === 2 ? 'keller' : fl === 1 ? (x < 296 ? 'wohn' : 'kueche') : x < 210 ? 'schlaf' : x < 296 ? 'flur' : 'bad';
+const raumBei = (fl, x) => fl === -1 ? (x < 210 ? 'arbeit' : x < 296 ? 'dflur' : 'hobby') : fl === 2 ? 'keller' : fl === 1 ? (x < 296 ? 'wohn' : 'kueche') : x < 210 ? 'schlaf' : x < 296 ? 'flur' : 'bad';
 const draussen = () => !!(S.f.plan[0] && S.f.plan[0].k === 'raus');
 const raumVon = () => draussen() ? 'aussen' : raumOrt(S.f);
 function raumOrt(f) {
@@ -143,7 +143,7 @@ function setLampe(r, v, by) {
     if (getroffen) return;
     if (tierQ && v >= 40 && !alt && !imRaum(r).length && tagL < .3) return void panne(tierQ === 'hamster' ? 'hamsterrad' : 'tierlicht');
     if (tagImRaum(r, Math.max(S.rollo[r].p, S.rollo[r].z)) >= .6 && !alt) panne('festlicht'); // fährt das Rollo gerade runter, zählt es schon als unten
-    else if (quelle === 'robo' && r !== 'flur' && !imRaum(r).length && !alt && tagL < .3) panne('geisterlicht');
+    else if (quelle === 'robo' && !istFlur(r) && !imRaum(r).length && !alt && tagL < .3) panne('geisterlicht');
   } else {
     if (L.nutz && !wachIn(r).length) { gespart(1, 2, 'Licht aus'); ziel('aus1'); }
     L.nutz = 0;
@@ -427,7 +427,7 @@ function gehe(s, dt) {
   return false;
 }
 function flurLicht() {
-  const r = 'flur', L = S.lampe[r]; if (raumVon() === r && L.v > 0) { L.nutz = 1; if (!L.cr && tagImRaum(r) < .28) { L.cr = 1; gespart(1, 1, 'Flurlicht'); if (S.f.nachts) ziel('nacht1'); } }
+  const r = raumVon(); if (!istFlur(r)) return; const L = S.lampe[r]; if (L.v > 0) { L.nutz = 1; if (!L.cr && tagImRaum(r) < .28) { L.cr = 1; gespart(1, 1, 'Flurlicht'); if (S.f.nachts) ziel('nacht1'); } }
 }
 function betreten(r) {
   if (helligkeit(r) < .2 && Math.random() * 100 < S.cfg.zeh) S.f.zehT = S.t + .8; }
@@ -956,7 +956,7 @@ function ausText(txt) { // prüft und ergänzt einen Spielstand
   z.plaene = (o.plaene || []).filter(planGueltig); z.pid = o.pid || 1; z.neu13 = o.neu13 || 0;
   z.H = neuH(o.t); if (o.H) { Object.assign(z.H, o.H); } z.warte = o.warte || []; z.neu11 = o.neu11 || 0; // Spielstand aus 1.0: Haushalt fängt frisch an
   z.regeln = z.regeln.filter(R => R && R.wenn && WENN[R.wenn.typ] && Array.isArray(R.und) && R.und.every(b => UND[b.typ]) && Array.isArray(R.dann) && R.dann.length && R.dann.every(a => DANN[a.typ]));
-  const sauber = l => (l || []).filter(s => s && s.k && (!s.id || AKT[s.id])); z.f.plan = sauber(z.f.plan); z.neu14 = o.neu14 || 0; z.neu142 = o.neu142 || 0; z.neu143 = o.neu143 || 0; z.lueftTage = o.lueftTage || 0;
+  const sauber = l => (l || []).filter(s => s && s.k && (!s.id || AKT[s.id])); z.f.plan = sauber(z.f.plan); z.neu14 = o.neu14 || 0; z.neu142 = o.neu142 || 0; z.neu143 = o.neu143 || 0; z.neu144 = o.neu144 || 0; z.lueftTage = o.lueftTage || 0;
   if (!o.tag || !Array.isArray(o.tag.hl)) { const ab = Math.floor((o.t - 240) / 1440) * 1440 + 240, l = (o.log || []).filter(x => x.a === 'hand').map(x => ({ t: x.t, x: x.x })); z.tag.hl = l.filter(x => x.t >= ab); z.handG = l.filter(x => x.t < ab && x.t >= ab - 1440); } // aus dem alten Protokoll übernehmen
   belegt = {};
   z.tiere = {}; Object.keys(TIERE).forEach(k => { const q = o.tiere && o.tiere[k]; if (z.hat[k]) z.tiere[k] = Object.assign(neuesTier(k), q); }); z.klappe = o.klappe === 0 ? 0 : 1; z.futterTage = o.futterTage || 0;
