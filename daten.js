@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.3.1';
+const VERSION = '1.4';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {
@@ -31,6 +31,12 @@ const CFG_STD = {
   fensterVergessen: 35, // % : vergisst ein offenes Fenster
   wecker: 420,        // Minuten ab Mitternacht (420 = 07:00)
   bett: 1350,         // 1350 = 22:30
+  wecker2: 420,       // Partner: Wecker
+  bett2: 1410,        // Partner: ins Bett (1410 = 23:30)
+  los2: 480,          // Partner: geht Mo–Fr zur Arbeit
+  heim2: 1050,        // Partner: kommt heim (1050 = 17:30)
+  tPartner: 1.5,      // °C, die es der Partner wärmer mag
+  badGeduld: 6,       // Minuten Warten vor dem Bad bis zur Panne
   stopp: true,        // Vorspulen stoppt bei Panne / dringendem Bedürfnis
   auswertung: true    // Tagesauswertung morgens zeigen
 };
@@ -57,6 +63,8 @@ const CFG_FELDER = [
   ['tWohn', 'Wunschtemperatur wach (°C)', 15, 28, 0.5],
   ['tSchlaf', 'Wunschtemperatur nachts (°C)', 12, 26, 0.5],
   ['tBad', 'Wunschtemperatur Duschen (°C)', 15, 28, 0.5],
+  ['tPartner', 'Partner mag es wärmer (°C)', -4, 5, 0.5],
+  ['badGeduld', 'Geduld vor dem Bad (Minuten)', 1, 60, 1],
   ['heizkraft', 'Heizleistung (%)', 20, 300, 5],
   ['fensterVergessen', 'Fenster vergessen (%)', 0, 100, 1]
 ];
@@ -68,19 +76,22 @@ const RAUM = {
   bad:    { name: 'Bad',          im: 'im Bad',          f: 0, x0: 300, x1: 466, win: [368, 402], sw: 310, lampe: 348, heiz: 358 },
   wohn:   { name: 'Wohnzimmer',   im: 'im Wohnzimmer',   f: 1, x0: 16, x1: 292, win: [92, 150], sw: 284, lampe: 140, heiz: 202 },
   kueche: { name: 'Küche',        im: 'in der Küche',    f: 1, x0: 300, x1: 466, win: [348, 394], sw: 310, lampe: 338, heiz: 330 },
-  keller: { name: 'Keller',       im: 'im Keller',       f: 2, x0: 16, x1: 466, sw: 210, lampe: 326 }
+  keller: { name: 'Keller',       im: 'im Keller',       f: 2, x0: 16, x1: 466, sw: 210, lampe: 326 },
+  arbeit: { name: 'Arbeitszimmer', im: 'im Arbeitszimmer', f: -1, x0: 16, x1: 206, sw: 201, lampe: 120, dach: 1 },
+  hobby:  { name: 'Hobbyraum',    im: 'im Hobbyraum',    f: -1, x0: 300, x1: 466, sw: 310, lampe: 366, dach: 1 }
 };
 const RAEUME = Object.keys(RAUM);
-const BODEN = [226, 406, 514];
+const BODEN = [226, 406, 514]; BODEN[-1] = 46; // -1 = Dachgeschoss
 const TUER = 171; // Haustür im Wohnzimmer
 const TREPPE = { u: 218, o: 262 };
 const WARM = RAEUME.filter(r => RAUM[r].heiz); // Räume mit Heizkörper und Fenster
 
+/* v = Versatz, wenn dort schon jemand ist */
 /* still = Bewegungsmelder sieht kaum etwas; frei = zählt als Freizeit; licht = nötige Helligkeit */
 const AKT = {
   schlafen:     { raum: 'schlaf', x: 96,  dur: 9999, licht: 0, still: 1, pose: 'liegt', text: 'schläft' },
-  umziehen:     { raum: 'schlaf', x: 36,  dur: 6,  licht: .28, text: 'zieht sich um' },
-  arbeiten:     { raum: 'schlaf', x: 166, dur: 50, licht: .45, still: 1, pose: 'sitzt', text: 'arbeitet im Homeoffice' },
+  umziehen:     { raum: 'schlaf', x: 36, v: 20,  dur: 6,  licht: .28, text: 'zieht sich um' },
+  arbeiten:     { get raum() { return S && S.hat.dach ? 'arbeit' : 'schlaf'; }, get x() { return S && S.hat.dach ? 116 : 166; }, dur: 50, licht: .45, still: 1, pose: 'sitzt', text: 'arbeitet im Homeoffice' },
   klo:          { raum: 'bad', x: 383, dur: 6,  licht: .28, still: 1, pose: 'sitzt', text: 'sitzt auf dem Klo' },
   dusche:       { raum: 'bad', x: 438, dur: 12, licht: .28, still: 2, pose: 'dusche', text: 'duscht' },
   zaehne:       { raum: 'bad', x: 338, dur: 4,  licht: .28, text: 'putzt Zähne' },
@@ -88,14 +99,14 @@ const AKT = {
   haare:        { raum: 'bad', x: 338, dur: 20, licht: .45, text: 'schneidet sich die Haare' },
   kochen:       { raum: 'kueche', x: 384, dur: 25, licht: .45, text: 'kocht' },
   fruehstueck:  { raum: 'kueche', x: 368, dur: 8,  licht: .4, text: 'macht Frühstück' },
-  essen:        { raum: 'kueche', x: 324, dur: 15, licht: .28, still: 1, pose: 'sitzt', text: 'isst' },
+  essen:        { raum: 'kueche', x: 324, v: 36, dur: 15, licht: .28, still: 1, pose: 'sitzt', text: 'isst' },
   kaffeekochen: { raum: 'kueche', x: 414, dur: 10, licht: .28, text: 'kocht Kaffee von Hand' },
-  kaffeetrinken:{ raum: 'kueche', x: 324, dur: 10, licht: .28, still: 1, pose: 'sitzt', text: 'trinkt Kaffee' },
+  kaffeetrinken:{ raum: 'kueche', x: 324, v: 36, dur: 10, licht: .28, still: 1, pose: 'sitzt', text: 'trinkt Kaffee' },
   aufraeumen:   { raum: 'wohn', x: 160, dur: 40, licht: .4, text: 'räumt Kram weg' },
-  lesen:        { raum: 'wohn', x: 134, dur: 40, licht: .45, still: 1, pose: 'sitzt', frei: 1, text: 'liest ein Buch' },
-  tv:           { raum: 'wohn', x: 108, dur: 45, licht: 0, still: 1, pose: 'sitzt', frei: 1, text: 'schaut eine Serie' },
+  lesen:        { raum: 'wohn', x: 134, v: -26, dur: 40, licht: .45, still: 1, pose: 'sitzt', frei: 1, text: 'liest ein Buch' },
+  tv:           { raum: 'wohn', x: 108, v: 26, dur: 45, licht: 0, still: 1, pose: 'sitzt', frei: 1, text: 'schaut eine Serie' },
   sport:        { raum: 'wohn', x: 196, dur: 25, licht: .28, frei: 1, text: 'macht Sport' },
-  gitarre:      { raum: 'wohn', x: 108, dur: 30, licht: .28, pose: 'sitzt', frei: 1, text: 'spielt Gitarre' },
+  gitarre:      { raum: 'wohn', x: 108, v: 26, dur: 30, licht: .28, pose: 'sitzt', frei: 1, text: 'spielt Gitarre' },
   waschladen:   { raum: 'keller', x: 360, dur: 8,  licht: .28, text: 'füllt die Waschmaschine' },
   umladen:      { raum: 'keller', x: 386, dur: 7,  licht: .28, text: 'räumt Wäsche in den Trockner' },
   falten:       { raum: 'keller', x: 280, dur: 20, licht: .4,  text: 'legt Wäsche zusammen' },
@@ -105,12 +116,15 @@ const AKT = {
   ausraeumen:   { raum: 'kueche', x: 368, dur: 6,  licht: .28, text: 'räumt die Spülmaschine aus' },
   saugen:       { raum: 'wohn', x: 130, dur: 35, licht: .28, text: 'saugt Staub' },
   befreien:     { raum: 'wohn', x: 120, dur: 5,  licht: .28, text: 'zieht eine Socke aus dem Roboter' },
+  malen:        { raum: 'hobby', x: 404, dur: 35, licht: .45, frei: 1, text: 'malt ein Bild' },
+  basteln:      { raum: 'hobby', x: 346, dur: 40, licht: .45, still: 1, frei: 1, text: 'baut an der Eisenbahn' },
   pflanzen:     { raum: 'wohn', x: 72,  dur: 10, licht: .28, frei: 1, text: 'gießt die Pflanze' }
 };
 const BEFEHLE = [
   ['klo', '🚽', 'Aufs Klo'], ['dusche', '🚿', 'Duschen'], ['kochen', '🍲', 'Kochen'], ['kaffee', '☕', 'Kaffee'],
   ['schlafen', '🛏️', 'Schlafen'], ['lesen', '📖', 'Lesen'], ['tv', '📺', 'Serie'], ['sport', '🏋️', 'Sport'],
   ['gitarre', '🎸', 'Gitarre'], ['rasieren', '🪒', 'Rasieren'], ['haare', '✂️', 'Haare schneiden'], ['zaehne', '🪥', 'Zähne putzen'],
+  ['malen', '🎨', 'Malen', 'dach'], ['basteln', '🚂', 'Eisenbahn', 'dach'],
   ['waesche', '🧺', 'Wäsche'], ['abwasch', '🍽️', 'Abwasch'], ['saugen', '🧹', 'Staubsaugen'],
   ['fenster', '🪟', 'Fenster zu'], ['tonne', '🗑️', 'Tonne raus'],
   ['hof', '♻️', 'Wertstoffhof']
@@ -118,6 +132,11 @@ const BEFEHLE = [
 
 /* Shop: neue Geräte einfach als Zeile ergänzen */
 const SHOP = [
+  { g: 'Ausbau', id: 'dach', name: 'Dachgeschoss', icon: '🏠', preis: 600, text: 'Zwei neue Räume: Arbeitszimmer und Hobbyraum. Unten wird Platz für ein Doppelbett.' },
+  { g: 'Ausbau', id: 'partner', name: 'Partner zieht ein', icon: '🧑‍🤝‍🧑', preis: 500, braucht: 'dach', text: 'Eine zweite Person mit eigenem Rhythmus. Name und Aussehen stellst du unter Figur ein.' },
+  ...['arbeit', 'hobby'].flatMap(r => [
+    { g: 'Ausbau', id: 'lampe_' + r, name: 'Smarte Lampe ' + RAUM[r].name, icon: '💡', preis: 100, braucht: 'dach', text: 'Lässt sich über Regeln schalten und dimmen.' },
+    { g: 'Ausbau', id: 'melder_' + r, name: 'Bewegungsmelder ' + RAUM[r].name, icon: '👁️', preis: 100, braucht: 'dach', text: 'Sieht Bewegung – aber niemanden, der still sitzt.' }]),
   { g: 'Licht', id: 'lampe_bad', name: 'Smarte Lampe Bad', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_schlaf', name: 'Smarte Lampe Schlafzimmer', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_kueche', name: 'Smarte Lampe Küche', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
@@ -131,6 +150,8 @@ const SHOP = [
   { g: 'Sensoren', id: 'uhr', name: 'Zeitplan-Modul', icon: '🕖', preis: 30, text: 'Uhrzeiten als Auslöser und Zeitfenster als Bedingung.' },
   { g: 'Sensoren', id: 'helligkeit', name: 'Helligkeitssensor außen', icon: '🌗', preis: 45, text: 'Weiß, ob es draußen hell oder dunkel ist – auch wenn die Tage kürzer werden.' },
   { g: 'Sensoren', id: 'wecker', name: 'Smarter Wecker', icon: '⏰', preis: 55, text: 'Löst Regeln aus und weiß, ob jemand schläft.' },
+  { g: 'Sensoren', id: 'praesenz', name: 'Präsenzmelder-Set', icon: '📡', preis: 400, text: 'Für jeden Raum einer. Merkt auch, wenn jemand ganz still sitzt oder schläft.' },
+  { g: 'Sensoren', id: 'klingel', name: 'Smarte Türklingel', icon: '🔔', preis: 160, text: 'Erkennt an der Haustür, wer geht und wer heimkommt.' },
   { g: 'Rollos', id: 'rollo_schlaf', name: 'Rollomotor Schlafzimmer', icon: '🪟', preis: 80, text: 'Fährt das Rollo per Regel.' },
   { g: 'Rollos', id: 'rollo_wohn', name: 'Rollomotor Wohnzimmer', icon: '🪟', preis: 80, text: 'Fährt das Rollo per Regel.' },
   { g: 'Rollos', id: 'rollo_kueche', name: 'Rollomotor Küche', icon: '🪟', preis: 80, text: 'Fährt das Rollo per Regel.' },
@@ -192,6 +213,10 @@ const WENN = {
   temp:   { name: 'Temperatur wird …', raum: 'therm', grad: 1 },
   fenster:{ name: 'Fenster geht auf oder zu', hat: 'kontakt', fr: 1, zw: [[1, 'geht auf'], [0, 'geht zu']] },
   tv:     { name: 'Fernseher geht an oder aus', hat: 'tv', zw: [[1, 'geht an'], [0, 'geht aus']] },
+  kommt:  { name: 'Person kommt heim', hat: 'klingel', pers: 1 },
+  geht:   { name: 'Person geht aus dem Haus', hat: 'klingel', pers: 1 },
+  betritt:{ name: 'Leerer Raum wird betreten', hat: 'praesenz', rr: 1 },
+  leer:   { name: 'Raum wird leer', hat: 'praesenz', rr: 1 },
   szene:  { name: 'Szene startet', hat: 'szenen', sz: 1 }
 };
 const UND = {
@@ -203,6 +228,9 @@ const UND = {
   rollozu:  { name: 'Rollo ist unten', raum: 'rollo' },
   wach:     { name: 'Niemand schläft', hat: 'wecker' },
   daheim:   { name: 'Jemand ist zu Hause', hat: 'laut' },
+  jemand:   { name: 'Jemand ist im Raum', hat: 'praesenz', rr: 1 },
+  zuhaus:   { name: 'Person ist zu Hause', hat: 'klingel', pers: 2 },
+  alleschl: { name: 'Alle schlafen', hat: 'wecker', hat2: 'partner' },
   voll:     { name: 'Maschine ist beladen', ger: ['wm', 'tr', 'sm'] },
   muell:    { name: 'Morgen ist Müllabfuhr', hat: 'muell' },
   temp:     { name: 'Temperatur ist …', raum: 'therm', grad: 1 },
@@ -240,6 +268,10 @@ const HILFE = {
     temp: 'Löst in dem Moment aus, in dem die Temperatur den Wert kreuzt.',
     fenster: 'Löst aus, wenn das Fenster geöffnet oder geschlossen wird.',
     tv: 'Löst aus, wenn der Fernseher an- oder ausgeht, egal durch wen.',
+    kommt: 'Löst aus, wenn jemand von draußen heimkommt. Kurz die Tonne rausbringen zählt nicht.',
+    geht: 'Löst aus, wenn jemand das Haus verlässt. Vorsicht: Vielleicht ist noch jemand da.',
+    betritt: 'Löst aus, wenn jemand in einen Raum kommt, in dem vorher niemand war.',
+    leer: 'Löst aus, sobald die letzte Person den Raum verlässt. Der Saugroboter zählt nicht.',
     szene: 'Löst aus, wenn diese Szene startet. So kannst du eine Szene erweitern.'
   },
   und: {
@@ -251,6 +283,9 @@ const HILFE = {
     rollozu: 'Stimmt, wenn das Rollo ganz unten ist.',
     wach: 'Stimmt, solange niemand schläft. Schützt vor lauten Geräten bei Nacht.',
     daheim: 'Stimmt, solange jemand im Haus ist.',
+    jemand: 'Stimmt, solange jemand im Raum ist, auch beim Lesen und Schlafen. Der Saugroboter zählt nicht.',
+    zuhaus: 'Stimmt, solange genau diese Person im Haus ist.',
+    alleschl: 'Stimmt, wenn alle schlafen, die zu Hause sind. Sicherer als eine feste Uhrzeit.',
     voll: 'Stimmt, wenn die Maschine beladen ist. Bei der Spülmaschine ab 60 % voll.',
     muell: 'Stimmt am Tag vor einer Abholung.',
     temp: 'Stimmt, solange die Temperatur unter oder über dem Wert liegt.',
@@ -278,6 +313,8 @@ const HILFE = {
     therm: 'Beispiel: Um 5:30 Uhr auf 21 °C, um 20 Uhr auf 17 °C. Ohne Thermostat gibt es nur auf oder zu.',
     uhr: 'Schaltet Uhrzeit, Zeitfenster und Werktage frei.', helligkeit: 'Schaltet „wird dunkel“, „wird hell“ und „ist dunkel“ frei. Besser als feste Uhrzeiten.',
     wecker: 'Schaltet „Wecker klingelt“ und „Niemand schläft“ frei. Wochenenden bleiben ruhig.', kaffee: 'Beispiel: Wenn der Wecker klingelt, Kaffee brühen. Dann ist er nach Dusche und Anziehen noch heiß.',
+    praesenz: 'Beispiel im Schaltplan: Jemand ist im Wohnzimmer UND draußen dunkel, dann Lampe an. Beim Lesen bleibt es hell.', klingel: 'Beispiel: Person kommt heim, dann Licht im Wohnzimmer an und Heizung höher.',
+    dach: 'Der Schreibtisch zieht nach oben. Beide Räume haben anfangs normale Lichtschalter. Im Hobbyraum gibt es Malen und Eisenbahn als Freizeit.', partner: 'Arbeitet Montag bis Freitag auswärts, geht später ins Bett und mag es wärmer. Handgriffe von beiden zählen zusammen, Freizeit auch.',
     kontakt: 'Beispiel: Fenster geht auf, dann Heizung auf 10 °C. Geht es zu, wieder auf 21 °C.', tv: 'Beispiel: Wenn der Fernseher angeht und es dunkel ist, Licht auf 40 % und Rollo runter.',
     musik: 'Beispiel: Um 16 Uhr leise Musik, die der Figur folgt. Vorher prüfen, ob der Fernseher läuft.', szenen: 'Beispiel: „Gute Nacht“ schaltet alle Lampen aus, fährt die Rollos runter und senkt die Heizung.',
     keller: 'Spart den Waschsalon, also rund zwei Stunden je Wäsche.', wm: 'Schaltet „beladen“, „fertig“ und „starten“ für die Waschmaschine frei.', tr: 'Schaltet „beladen“, „fertig“ und „starten“ für den Trockner frei.',
@@ -343,6 +380,12 @@ const PANNEN = {
   rueckkopplung:['🔁', 'Rückkopplung', 'Der Schaltplan schaltet sich selbst an und aus und an und aus. Die Sicherung hat Mitleid und fliegt raus.', 'Eine Lampe darf sich nicht über „Lampe ist an“ selbst ausschalten. Eine Verzögerung dazwischen hilft.'],
   ewig:         ['🕯️', 'Ewiges Licht', 'Seit einem ganzen Tag brennt die Lampe. Der Merker hat sich alles gemerkt, nur nicht das Ausschalten.', 'Ein Merker braucht auch ein Signal an R.'],
   zweichefs:    ['🥊', 'Zwei Chefs, eine Lampe', 'Der Schaltplan sagt an, die Regelkarte sagt aus. {n} schaut dem Streit zu.', 'Je Lampe nur Karten oder nur Schaltplan.'],
+  badbesetzt:   ['🚪', 'Bad besetzt', '{n} steht mit Handtuch vor der Badtür und klopft. Von drinnen kommt nur Gesang.', 'Stell unter Figur die Wecker versetzt ein.'],
+  heizstreit:   ['🔥', 'Der Heizungsstreit', 'Der Automatik ist es warm genug. {n} trägt zwei Pullover und dreht heimlich auf.', 'Heize etwas höher, solange beide wach und zu Hause sind.'],
+  partnerlicht: ['🔆', 'Guten Morgen, Schatz', 'Einer schleicht durchs Schlafzimmer, der Melder gibt volles Licht. {n} hat bis eben geschlafen.', 'Licht im Schlafzimmer nur, wenn niemand schläft.'],
+  serie:        ['💔', 'Die Lieblingsserie', 'Folge 8, sie wollten sich gerade küssen. Bildschirm schwarz. {n} schaut dich sehr lange an.', 'Vor dem Ausschalten prüfen, ob noch jemand im Wohnzimmer ist.'],
+  allesaus:     ['🌑', 'Und tschüss', 'Einer geht aus dem Haus, die Automatik macht alles aus. {n} ist noch da.', 'Bedingung NICHT „Jemand ist zu Hause“.'],
+  feierabend:   ['🕯️', 'Feierabend für alle', 'Einer schläft schon, also macht das Haus dunkel. {n} war aber noch beschäftigt.', '„Alle schlafen“ ist sicherer als eine feste Uhrzeit, und Präsenzmelder sehen auch, wer still sitzt.'],
   zuspaet:      ['💦', 'Zu spät', 'Es war dringend. Jetzt nicht mehr.', '{n} rechtzeitig aufs Klo lassen.']
 };
 
@@ -372,7 +415,10 @@ const ZIELE = [
   ['plan1', 'Schalte deinen ersten Schaltplan ein', 60],
   ['plan5', 'Ein laufender Schaltplan mit 5 Logikbausteinen', 100],
   ['merker1', 'Ein Merker wird gesetzt und wieder zurückgesetzt', 80],
-  ['hand0h', 'Ein Tag ohne Handgriff, trotz Haushalt', 300]
+  ['hand0h', 'Ein Tag ohne Handgriff, trotz Haushalt', 300],
+  ['dach', 'Baue das Dachgeschoss aus', 60],
+  ['willk', 'Licht an, wenn jemand im Dunkeln heimkommt', 100],
+  ['hand0z', 'Ein Tag ohne Handgriff, obwohl ihr zu zweit seid', 400]
 ];
 
 const ZIELHILFE = {
@@ -401,7 +447,10 @@ const ZIELHILFE = {
   plan1: 'Einen Schaltplan mit mindestens einer Linie und einem Ausgang einschalten.',
   plan5: 'Fünf verbundene Logikbausteine in einem Plan, der eingeschaltet wird.',
   merker1: 'Ein Merker muss über S angehen und später über R wieder ausgehen.',
-  hand0h: 'Ein Tag ohne Handgriff, an dem {n} trotzdem etwas im Haushalt erledigt, zum Beispiel Wäsche oder Geschirr. Der Keller muss da sein.'
+  hand0h: 'Ein Tag ohne Handgriff, an dem {n} trotzdem etwas im Haushalt erledigt, zum Beispiel Wäsche oder Geschirr. Der Keller muss da sein.',
+  dach: 'Das Dachgeschoss gibt es im Shop unter Ausbau.',
+  willk: 'Die Lampe im Wohnzimmer muss per Automatik angehen, wenn jemand zur Haustür reinkommt und es draußen dunkel ist.',
+  hand0z: 'Ein Tag von 4 Uhr bis 4 Uhr ohne Handgriff, wenn der Partner schon eingezogen ist.'
 };
 
 const HAARE = [['kurz', 'Kurz'], ['locken', 'Locken'], ['lang', 'Lang'], ['dutt', 'Dutt'], ['glatze', 'Glatze']];

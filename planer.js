@@ -139,7 +139,7 @@ function plNeuerKnoten(o) {
   const n = planKnoten(P, Object.assign({ x, y }, o)); pl.sel = { n: n.id }; pl.frisch = 1; geaendert(); plKnotenBlatt(n);
 }
 function plRaum(M, o) { // neuer Baustein übernimmt den Raum, an dem gerade gearbeitet wird
-  const w = [...pl.P.k].reverse().map(n => (n.a || n.b || n).r).find(Boolean), d = M[o.typ]; if (w && o.r && (d.raum ? raeumeMit(d.raum) : WARM).includes(w)) o.r = w; return o;
+  const w = [...pl.P.k].reverse().map(n => (n.a || n.b || n).r).find(Boolean), d = M[o.typ]; if (w && o.r && (d.raum ? raeumeMit(d.raum) : d.rr ? sicht() : WARM).includes(w)) o.r = w; return o;
 }
 function plPalette() {
   const t = pl.tab, zeile = (d, name, text, zu) => `<button class="plz" ${d} ${zu ? 'disabled' : ''}><b>${esc(name)}</b><span>${esc(text)}</span>${zu ? `<em>${esc(zu)}</em>` : ''}</button>`; let h = '';

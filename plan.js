@@ -74,8 +74,8 @@ function planTakt(dt) {
 function planLampen(P) { // vergessene Lampen: nach Änderungen sofort, von Hand angemachte, wenn niemand mehr da ist
   if (!P.abgleich && Math.floor(S.t) === P.lt) return; P.lt = Math.floor(S.t); const ab = P.abgleich; P.abgleich = 0;
   const r = {}; P.k.forEach(n => { if (n.t === 'out' && n.a.typ === 'lampe') { const q = r[n.a.r] = r[n.a.r] || {}; if (!n.a.v || n.f !== 'nichts') q.aus = 1; if (n.a.v && n.s && n.s.o) q.an = 1; } });
-  Object.keys(r).forEach(k => { const L = S.lampe[k]; if (!L.v || !r[k].aus || r[k].an) return; const leer = raumVon() !== k && S.t - S.beweg[k] >= 10;
-    if (leer && (L.by === 'hand' || ab) || (ab && L.by === 'auto' && raumVon() !== k)) { log('regel', 'Schaltplan „' + P.name + '“ → vergessene Lampe ' + RAUM[k].name + ' aus'); const alt = chef; chef = 'plan'; try { setLampe(k, 0, 'auto'); } finally { chef = alt; } } });
+  Object.keys(r).forEach(k => { const L = S.lampe[k]; if (!L.v || !r[k].aus || r[k].an) return; const da = imRaum(k).length > 0, leer = !da && S.t - S.beweg[k] >= 10;
+    if (leer && (L.by === 'hand' || ab) || (ab && L.by === 'auto' && !da)) { log('regel', 'Schaltplan „' + P.name + '“ → vergessene Lampe ' + RAUM[k].name + ' aus'); const alt = chef; chef = 'plan'; try { setLampe(k, 0, 'auto'); } finally { chef = alt; } } });
 }
 function planLoslassen(P) { // beim Ausschalten oder Löschen: gehaltene Geräte mit ausmachen
   P.k.forEach(n => { if (n.t === 'out' && n.s && n.s.o && n.f !== 'nichts' && gegen(n.a)) { const g = gegen(n.a); if (g.typ === 'lampe') setLampe(g.r, 0, 'app'); else if (g.typ === 'tv') setTv(0, 'app'); else setMusik(0, g.ort, 'app'); } });
@@ -97,7 +97,7 @@ function planOrdnen(P) { // Spalten nach Tiefe
 function planNeu(name) { return { id: S.pid++, name, an: false, nid: 1, k: [], l: [] }; }
 function planKnoten(P, o) { const n = Object.assign({ id: P.nid++, x: 0, y: P.k.length * 78 }, o); P.k.push(n); planGeaendert(P); return n; }
 function planLinie(P, a, b, p = 0) { if (a.id === undefined || P.l.some(l => l.a === a.id && l.b === b.id && l.p === p)) return false; P.l.push({ a: a.id, b: b.id, p }); planGeaendert(P); return true; }
-const alsZustand = w => w.typ === 'bew' ? { typ: 'bewegung', r: w.r } : w.typ === 'tv' && w.z ? { typ: 'tv' } : w.typ === 'fenster' && w.z ? { typ: 'fenster', r: w.r } : w.typ === 'temp' ? { typ: 'temp', r: w.r, vgl: w.vgl, grad: w.grad } : w.typ === 'dunkel' ? { typ: 'dunkel' } : null;
+const alsZustand = w => w.typ === 'bew' ? { typ: 'bewegung', r: w.r } : w.typ === 'tv' && w.z ? { typ: 'tv' } : w.typ === 'fenster' && w.z ? { typ: 'fenster', r: w.r } : w.typ === 'temp' ? { typ: 'temp', r: w.r, vgl: w.vgl, grad: w.grad } : w.typ === 'dunkel' ? { typ: 'dunkel' } : w.typ === 'betritt' ? { typ: 'jemand', r: w.r } : null;
 function planAusRegel(R, mitAus) {
   const P = planNeu(regelName(R).slice(0, 40)), kopie = o => JSON.parse(JSON.stringify(o)); let q = planKnoten(P, mitAus ? { t: 'ist', b: alsZustand(R.wenn) } : { t: 'wenn', b: kopie(R.wenn) }), erg = null;
   R.und.forEach((b0, i) => { const b = kopie(b0), nicht = b.nicht, op = b.op === 'ODER' ? 'oder' : 'und'; delete b.nicht; delete b.op; let n = planKnoten(P, { t: 'ist', b }); if (nicht) { const g = planKnoten(P, { t: 'nicht' }); planLinie(P, n, g); n = g; }
@@ -126,6 +126,9 @@ function satzZustand(b, neg) {
     case 'lampean': return 'die Lampe ' + r.name + (neg ? ' aus ist' : ' an ist');
     case 'rollozu': return 'das Rollo ' + r.name + (neg ? ' nicht ganz unten ist' : ' unten ist');
     case 'wach': return neg ? 'jemand schläft' : 'niemand schläft';
+    case 'jemand': return (neg ? 'niemand ' : 'jemand ') + r.im + ' ist';
+    case 'zuhaus': return persName(b.p) + (neg ? ' nicht' : '') + ' zu Hause ist';
+    case 'alleschl': return neg ? 'noch jemand wach ist' : 'alle schlafen';
     case 'daheim': return neg ? 'niemand zu Hause ist' : 'jemand zu Hause ist';
     case 'voll': return ART[b.g] + (neg ? ' nicht' : '') + ' beladen ist';
     case 'muell': return neg ? 'morgen keine Müllabfuhr ist' : 'morgen Müllabfuhr ist';
@@ -152,6 +155,10 @@ function satzEreignis(w) {
     case 'fenster': return 'das Fenster ' + r.name + (w.z ? ' aufgeht' : ' zugeht');
     case 'tv': return 'der Fernseher ' + (w.z ? 'angeht' : 'ausgeht');
     case 'szene': return 'die Szene ' + szName(w.s) + ' startet';
+    case 'kommt': return persName(w.p) + ' heimkommt';
+    case 'geht': return persName(w.p) + ' aus dem Haus geht';
+    case 'betritt': return 'jemand den leeren Raum ' + r.name + ' betritt';
+    case 'leer': return 'der Raum ' + r.name + ' leer wird';
   } return '?';
 }
 function planSatz(P, n, neg, eltern, weg = {}) { // Nebensatz zu einem Baustein
