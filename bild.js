@@ -9,7 +9,8 @@ const raumH = r => r === 'keller' ? 100 : 170;
 const sicht = () => RAEUME.filter(r => (r !== 'keller' || S.hat.keller) && (!RAUM[r].dach || S.hat.dach));
 const blinkt = r => S.lampe[r].blink && S.t * 3 % 2 < 1;
 const lampeV = r => S.lampe[r].blink ? (blinkt(r) ? 100 : 0) : S.lampe[r].v;
-function figOrt() { const f = S.f; if (f.tr == null) return { x: f.x, y: BODEN[f.fl] }; const o = f.tb || 0; return { x: TREPPE.u + 6 + (TREPPE.o - TREPPE.u - 6) * f.tr, y: BODEN[o + 1] + (BODEN[o] - BODEN[o + 1]) * f.tr }; }
+const figOrt = () => ortVon(S.f);
+function ortVon(f) { if (f.tr == null) return { x: f.x, y: BODEN[f.fl] }; const o = f.tb || 0; return { x: TREPPE.u + 6 + (TREPPE.o - TREPPE.u - 6) * f.tr, y: BODEN[o + 1] + (BODEN[o] - BODEN[o + 1]) * f.tr }; }
 let cv, cx, lay, lx, DPR = 1, SC = 1;
 function bildInit(c) { cv = c; cx = c.getContext('2d'); lay = document.createElement('canvas'); lx = lay.getContext('2d'); bildGroesse(); }
 function bildGroesse() {
@@ -50,6 +51,7 @@ function fenster(c, r, T) {
   c.fillStyle = mix('#1d2a2d', '#7fa06f', T); c.beginPath(); c.ellipse(a + w * .3, y + h + 6, w * .6, 20, 0, 0, 7); c.ellipse(a + w * .9, y + h + 4, w * .4, 15, 0, 0, 7); c.fill(); c.restore();
   c.fillStyle = '#f4ead8'; c.fillRect(a + w / 2 - 1.2, y, 2.4, h);
   if (S.fen[r].auf) { c.beginPath(); c.moveTo(a, y); c.lineTo(a - 11, y - 5); c.lineTo(a - 11, y + h + 5); c.lineTo(a, y + h); c.closePath(); c.fillStyle = 'rgba(200,226,230,.5)'; c.fill(); linie(c, [[a, y], [a - 11, y - 5], [a - 11, y + h + 5], [a, y + h]], 2, '#f4ead8'); for (let i = 0; i < 3; i++) { const q = (S.t * 9 + i * 13) % 34; linie(c, [[a + 6 + q, y + 14 + i * 14], [a + 13 + q, y + 12 + i * 14]], 1.2, 'rgba(255,255,255,.6)'); } }
+  if (S.hat['fmotor_' + r]) { rr(c, a - 8, y + h - 14, 7, 13, 2, '#4a5257'); kreis(c, a - 4.5, y + h - 10, 1.2, S.fen[r].auf ? '#7fc07a' : '#8d9aa0'); linie(c, [[a - 4.5, y + h - 2], [S.fen[r].auf ? a - 10 : a + 5, y + h + 2]], 1.6, '#8d9aa0'); }
   const p = S.rollo[r].p; c.fillStyle = '#c9b79b'; rr(c, a - 4, y - 8, w + 8, 7, 2, S.hat['rollo_' + r] ? '#6f7f78' : '#b59f82');
   if (p > 0) { const H = h * p; c.fillStyle = '#d8c6a6'; c.fillRect(a - 1, y - 1, w + 2, H + 1); c.strokeStyle = 'rgba(110,85,60,.35)'; c.lineWidth = .8; for (let k = 5; k < H; k += 5) { c.beginPath(); c.moveTo(a - 1, y + k); c.lineTo(e + 1, y + k); c.stroke(); } rr(c, a - 1, y + H - 2, w + 2, 3, 1, '#a88d6b'); }
   rr(c, a - 7, y + h + 4, w + 14, 4, 2, '#e6d6bb');
@@ -63,6 +65,8 @@ function lampe(c, r) {
 function schalterUndMelder(c, r) {
   const R = RAUM[r], b = BODEN[R.f];
   rr(c, R.sw - 3.5, b - 64, 7, 9, 1.5, '#fbf5e8'); rr(c, R.sw - 1.5, b - 62, 3, 5, 1, S.lampe[r].v ? '#e0a040' : '#c4b8a2');
+  if (S.hat['luft_' + r]) { const q = S.luftQ[r]; rr(c, R.sw - 3.5, b - 79, 7, 11, 1.8, '#f7f2e6'); kreis(c, R.sw, b - 73.5, 2, S.luftS[r] ? '#e4572e' : q > S.cfg.luftAb * .6 ? '#e6b85c' : '#7fc07a'); }
+  if (S.hat['luefter_' + r]) { const [x, y] = { arbeit: [181, -74], hobby: [394, -78], keller: [182, 440] }[r], w = S.lueft[r].an ? S.t * 22 : .4; rr(c, x - 11, y - 11, 22, 22, 3, '#d9d5cb'); kreis(c, x, y, 9, '#3d4448'); for (let i = 0; i < 4; i++) { const k = w + i * Math.PI / 2; c.beginPath(); c.moveTo(x, y); c.arc(x, y, 8, k, k + .75); c.closePath(); c.fillStyle = '#a9b4b8'; c.fill(); } kreis(c, x, y, 2, '#6c7478'); if (S.lueft[r].an) for (let i = 0; i < 3; i++) { const z = (S.t * 7 + i * 7) % 21; linie(c, [[x - 32 + z, y + 4 + i * 5], [x - 26 + z, y + 3 + i * 4]], 1, 'rgba(255,255,255,.45)'); } }
   if (S.hat['melder_' + r]) { const o = deckeY(r) + 5, x = r === 'schlaf' || r === 'hobby' || r === 'wohn' || r === 'keller' ? R.x0 + 9 : R.x1 - 9, hell = S.t - S.beweg[r] < .6; rr(c, x - 5, o, 10, 8, 3, '#f7f2e6'); kreis(c, x, o + 6, 2.2, hell ? '#e4572e' : '#6c6a66'); }
 }
 function raumWand(c, r, farbe, unten) {
@@ -198,6 +202,35 @@ function tonnen(c) {
   let i = 0; Object.keys(TONNEN).forEach(a => { const o = S.H.tonne[a]; if (!o.draus) return; const x = 478 + (i % 2) * 17, y = 410 - Math.floor(i / 2) * 4; i++; rr(c, x, y - 22, 14, 21, 2, '#4a4f53'); rr(c, x - 1, y - 25, 16, 4, 1.5, TONNEN[a][1]); kreis(c, x + 3, y - 1, 2, '#222'); kreis(c, x + 11, y - 1, 2, '#222'); });
 }
 
+/* ---------- Haustiere ---------- */
+function tierBild(c, k, t) {
+  const o = ortVon(t), geht = S.t - (t.lauf || -9) < .3, ph = geht ? Math.sin(S.t * 9) * 3 : 0; c.save(); c.translate(o.x, o.y - 4 - (t.h || 0)); c.scale(t.dir, 1);
+  if (k === 'katze') {
+    const f = '#4b4643', w = '#efe3d0', schw = Math.sin(S.t * 1.3) * 3;
+    if (geht || t.robo || t.will) { [-6, -3, 5, 8].forEach((x, i) => linie(c, [[x, -7], [x + (i % 2 ? ph : -ph), 0]], 2.4, f)); rr(c, -9, -13, 19, 8, 4, f); linie(c, [[-8, -11], [-13, -16], [-13 + schw, -23]], 2.4, f); kreis(c, 11, -15, 5, f); c.beginPath(); c.moveTo(7, -18); c.lineTo(8, -23); c.lineTo(11, -19); c.lineTo(14, -23); c.lineTo(15, -18); c.fillStyle = f; c.fill(); kreis(c, 13.5, -13.5, 2, w); kreis(c, 12.6, -16, .9, '#e6c04a'); }
+    else { c.beginPath(); c.ellipse(0, -5, 12, 5.5, 0, 0, 7); c.fillStyle = f; c.fill(); c.beginPath(); c.arc(-3, -3, 10, .2, 2.4); c.lineWidth = 2.6; c.strokeStyle = '#5b5552'; c.stroke(); kreis(c, 9, -7, 4.8, f); c.beginPath(); c.moveTo(5, -9); c.lineTo(6, -14.500); c.lineTo(9, -11); c.lineTo(12, -14.500); c.lineTo(13, -9); c.fillStyle = f; c.fill(); kreis(c, 11.5, -5.5, 1.8, w); linie(c, [[9, -7.500], [11, -7.500]], .9, '#e6c04a'); }
+  } else {
+    const f = '#c08a4e', g = '#8a5a32', schw = Math.sin(S.t * (geht || t.spiel > S.t ? 16 : 3)) * 3;
+    if (geht || t.spiel > S.t) { [-9, -6, 6, 9].forEach((x, i) => linie(c, [[x, -10], [x + (i % 2 ? ph : -ph), 0]], 3.4, i % 2 ? g : f)); rr(c, -13, -20, 26, 12, 6, f); linie(c, [[-12, -17], [-18, -24 + schw]], 3, f); kreis(c, 15, -23, 6.5, f); rr(c, 17, -23, 8, 5, 2.5, f); kreis(c, 24.5, -21.500, 1.4, '#2b211c'); rr(c, 10, -27, 5, 10, 2.5, g); kreis(c, 17, -24.500, 1, '#2b211c'); rr(c, 9, -18, 4, 4, 1, '#b8573a'); }
+    else { c.beginPath(); c.ellipse(0, -6, 17, 6.5, 0, 0, 7); c.fillStyle = f; c.fill(); linie(c, [[-15, -4], [-20, -2 + schw * .4]], 3, f); kreis(c, 15, -8, 6, f); rr(c, 17, -8, 8, 4.500, 2.2, f); kreis(c, 24.5, -7, 1.3, '#2b211c'); rr(c, 10, -11, 5, 10, 2.5, g); linie(c, [[17, -9.500], [19, -9.500]], 1, '#2b211c'); }
+  }
+  c.restore();
+}
+function napf(c, x, y, v, farbe) { if (v > 8) { c.beginPath(); c.ellipse(x, y - 5, 5, 1 + v / 45, 0, 0, 7); c.fillStyle = '#7a5236'; c.fill(); } c.beginPath(); c.moveTo(x - 7, y - 5); c.lineTo(x + 7, y - 5); c.lineTo(x + 5.5, y); c.lineTo(x - 5.5, y); c.closePath(); c.fillStyle = farbe; c.fill(); }
+function tierSachen(c) {
+  const T = S.tiere, b = 406;
+  if (T.hund) { c.beginPath(); c.ellipse(205, b - 5, 20, 4, 0, 0, 7); c.fillStyle = '#54788a'; c.fill(); napf(c, 282, b - 4, T.hund.napf, '#b8573a'); }
+  if (T.katze) napf(c, 266, b - 4, T.katze.napf, '#8fb9cc');
+  if (S.hat.automat && (T.katze || T.hund)) { rr(c, 268, b - 32, 13, 22, 3, '#f1ece2'); rr(c, 270, b - 29, 9, 9, 1.5, '#7a5236'); kreis(c, 274.5, b - 15, 1.3, '#7fc07a'); }
+  if (S.hat.klappe) { rr(c, 166, b - 21, 11, 13, 2, '#33383c'); rr(c, 167.5, b - 19.500, 8, 10, 1.5, '#8d9aa0'); kreis(c, 171.5, b - 22.500, 1.1, S.klappe ? '#7fc07a' : '#e4572e'); }
+  if (T.papagei) { const x = 66, y = b - 150, ru = S.t < (T.papagei.ruft || 0), w = Math.sin(S.t * (ru ? 12 : 1.6)) * 1.2; linie(c, [[x, b - 170], [x, y]], 1, '#4c3f38'); c.beginPath(); c.moveTo(x - 13, y + 36); c.lineTo(x - 13, y + 13); c.arc(x, y + 13, 13, Math.PI, 0); c.lineTo(x + 13, y + 36); c.closePath(); c.fillStyle = 'rgba(255,248,230,.28)'; c.fill();
+    linie(c, [[x - 11, y + 28], [x + 11, y + 28]], 1.4, '#7e5236'); rr(c, x - 4 + w, y + 13, 8, 14, 4, '#4f9a5b'); rr(c, x - 5 + w, y + 22, 4, 10, 2, '#d9483a'); kreis(c, x + 1 + w, y + 13, 4.6, '#4f9a5b'); c.beginPath(); c.moveTo(x + 5 + w, y + 11); c.lineTo(x + 9 + w, y + 14); c.lineTo(x + 5 + w, y + 16); c.fillStyle = '#e6b85c'; c.fill(); kreis(c, x + 2.5 + w, y + 12, 1, '#2b211c');
+    c.strokeStyle = '#a9a49b'; c.lineWidth = .9; for (let i = -13; i <= 13; i += 5.2) { c.beginPath(); c.moveTo(x + i, y + 36); c.lineTo(x + i, y + 13 - Math.sqrt(Math.max(0, 169 - i * i))); c.stroke(); } rr(c, x - 15, y + 35, 30, 4, 1.5, '#8a5a3a'); }
+  if (T.fische) { const x = 187, y = b - 134; rr(c, x - 1, y + 22, 32, 3, 1, '#7e5236'); rr(c, x, y, 30, 22, 2, '#6fb3c8'); rr(c, x + 1, y + 17, 28, 4, 1, '#d8b98a'); linie(c, [[x + 6, y + 18], [x + 5, y + 10]], 1.5, '#5c8a52'); linie(c, [[x + 24, y + 18], [x + 25, y + 7]], 1.5, '#5c8a52'); ['#e8843a', '#e6c04a', '#d9483a'].forEach((f, i) => { const q = (S.t * (2 + i * .7) + i * 13) % 40, vor = q < 20, fx = x + 5 + (vor ? q : 40 - q), fy = y + 6 + i * 4; c.beginPath(); c.ellipse(fx, fy, 2.6, 1.6, 0, 0, 7); c.fillStyle = f; c.fill(); c.beginPath(); c.moveTo(fx - (vor ? 2 : -2), fy); c.lineTo(fx - (vor ? 5 : -5), fy - 2); c.lineTo(fx - (vor ? 5 : -5), fy + 2); c.fill(); }); rr(c, x - 1, y - 3, 32, 4, 1, '#33383c'); }
+  if (T.hamster) { const dg = S.hat.dach, x = dg ? 379 : 160, y = (dg ? 46 : 226) - 4, an = T.hamster.rad; rr(c, x, y - 21, 24, 21, 2, 'rgba(255,248,230,.45)'); c.beginPath(); c.arc(x + 14, y - 11, 7.5, 0, 7); c.lineWidth = 1.4; c.strokeStyle = '#b8573a'; c.stroke(); for (let i = 0; i < 3; i++) { const a = (an ? S.t * 9 : 0) + i * 2.09; linie(c, [[x + 14, y - 11], [x + 14 + Math.cos(a) * 7, y - 11 + Math.sin(a) * 7]], .8, '#b8573a'); } const hx = an ? x + 14 : x + 6, hy = an ? y - 7 : y - 5; c.beginPath(); c.ellipse(hx, hy, 4, 2.8, 0, 0, 7); c.fillStyle = '#d9a86a'; c.fill(); kreis(c, hx + 3, hy - 1, 2, '#d9a86a'); kreis(c, hx + 3.8, hy - 1.4, .6, '#2b211c'); rr(c, x + 1, y - 3, 22, 3, 1, '#e6cf9f'); c.strokeStyle = '#a9a49b'; c.lineWidth = .8; c.strokeRect(x, y - 21, 24, 21); }
+}
+function tierBlasen(c) { const K = S.tiere.katze, z = (x, y, e) => { rr(c, x - 9, y - 9, 19, 18, 8, 'rgba(255,250,238,.95)'); c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3a2a25'; c.fillText(e, x + .5, y + .8); }; if (K && K.will && !K.raus && !K.ziel) { const o = ortVon(K); z(o.x + 12, o.y - 42, '🚪'); } if (S.tiere.papagei && S.t < (S.tiere.papagei.ruft || 0)) z(92, 262, '💡'); }
+
 /* ---------- Dachgeschoss ---------- */
 function giebel(c) { c.beginPath(); c.moveTo(16, 52); c.lineTo(16, 34); c.lineTo(76, -124); c.lineTo(406, -124); c.lineTo(466, 34); c.lineTo(466, 52); c.closePath(); }
 function dachHaut(c, T) {
@@ -306,7 +339,7 @@ function lichtSchicht() {
     lx.globalCompositeOperation = 'source-over'; lx.fillStyle = 'rgba(17,20,46,' + (.8 * d) + ')'; lx.fillRect(R.x0, y, w, H);
     lx.globalCompositeOperation = 'destination-out'; const loch = (x, yy, rad, a) => { const g = lx.createRadialGradient(x, yy, 2, x, yy, rad); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(.55, 'rgba(0,0,0,' + a * .82 + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); lx.fillStyle = g; lx.fillRect(R.x0, y, w, H); };
     if (v) loch(R.lampe, y + 40, v >= 100 ? 290 : v >= 40 ? 215 : 135, v >= 100 ? 1 : v >= 40 ? .85 : .6);
-    if (r === 'wohn' && S.tv.an) loch(52, y + 124, 110, .55); if (r === AKT.arbeiten.raum && tut('arbeiten')) loch(r === 'schlaf' ? 174 : 124, y + 116, 60, .5);
+    if (r === 'wohn' && S.tv.an) loch(52, y + 124, 110, .55); if (r === 'wohn' && S.tiere.fische) loch(202, y + 48, 46, .6); if (r === AKT.arbeiten.raum && tut('arbeiten')) loch(r === 'schlaf' ? 174 : 124, y + 116, 60, .5);
     lx.restore();
   }));
   tueren().forEach(([a, b, i, tx]) => { const d = 1 - Math.max(helligkeit(a), helligkeit(b)) * .9; lx.fillStyle = 'rgba(17,20,46,' + .8 * d + ')'; lx.fillRect(tx, BODEN[i] - 86, 8, 88); });
@@ -329,6 +362,6 @@ function zeichne() {
   if (S.hat.dach) moebelDach(c, T);
   moebelSchlaf(c, T); moebelFlur(c); moebelBad(c, T); moebelWohn(c, T); moebelKueche(c, T); if (S.hat.keller) moebelKeller(c); staub(c); sicht().forEach(r => { lampe(c, r); schalterUndMelder(c, r); });
   tueren().forEach(([, , f, tx]) => { const b = BODEN[f]; c.fillStyle = f ? '#e4c39e' : '#cbbf9f'; c.fillRect(tx, b - 86, 8, 82); c.fillStyle = f ? '#c08a62' : '#a5714a'; c.fillRect(tx, b - 4, 8, 6); c.fillStyle = '#8a5a3a'; c.fillRect(tx - 2, b - 89, 12, 3); });
-  roboter(c); tonnen(c); jeder(() => zeichneFigur(c)); duschglas(c);
-  lichtSchicht(); grade(c); noten(c); jeder(() => blase(c));
+  tierSachen(c); roboter(c); tonnen(c); ['hund', 'katze'].forEach(k => { const t = S.tiere[k]; if (t && !t.raus && t.h > 0 && !(k === 'katze' && t.h === 27)) tierBild(c, k, t); }); jeder(() => zeichneFigur(c)); ['hund', 'katze'].forEach(k => { const t = S.tiere[k]; if (t && !t.raus && (!t.h || k === 'katze' && t.h === 27)) tierBild(c, k, t); }); duschglas(c);
+  lichtSchicht(); grade(c); noten(c); jeder(() => blase(c)); tierBlasen(c);
 }

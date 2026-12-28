@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.4a';
+const VERSION = '1.4.3';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {
@@ -28,7 +28,12 @@ const CFG_STD = {
   tSchlaf: 17,        // Wunschtemperatur nachts
   tBad: 22,           // Wunschtemperatur beim Duschen
   heizkraft: 100,     // % Heizleistung
+  futterTag: 170,     // % Futter pro Tag (Katze und Hund; kleine Tiere ein Drittel)
+  unfug: 100,         // % : wie viel Unsinn die Tiere machen
+  gassi: 25,          // Minuten je Hunderunde
   fensterVergessen: 35, // % : vergisst ein offenes Fenster
+  luftTempo: 100,     // % : wie schnell die Luft schlecht wird
+  luftAb: 60,         // % : ab hier gilt die Luft als verbraucht
   wecker: 420,        // Minuten ab Mitternacht (420 = 07:00)
   bett: 1350,         // 1350 = 22:30
   wecker2: 420,       // Partner: Wecker
@@ -66,7 +71,12 @@ const CFG_FELDER = [
   ['tPartner', 'Partner mag es wärmer (°C)', -4, 5, 0.5],
   ['badGeduld', 'Geduld vor dem Bad (Minuten)', 1, 60, 1],
   ['heizkraft', 'Heizleistung (%)', 20, 300, 5],
-  ['fensterVergessen', 'Fenster vergessen (%)', 0, 100, 1]
+  ['fensterVergessen', 'Fenster vergessen (%)', 0, 100, 1],
+  ['luftTempo', 'Luft verbraucht sich (%)', 0, 400, 10],
+  ['luftAb', 'Luft gilt als schlecht ab (%)', 20, 95, 5],
+  ['futterTag', 'Futter pro Tag (%)', 0, 600, 10],
+  ['unfug', 'Unfug der Tiere (%)', 0, 400, 10],
+  ['gassi', 'Hunderunde (Minuten)', 5, 90, 5]
 ];
 /* ===== ENDE HIER ANPASSEN ===== */
 
@@ -86,6 +96,12 @@ const TUER = 171; // Haustür im Wohnzimmer
 const TREPPE = { u: 218, o: 262 };
 const WARM = RAEUME.filter(r => RAUM[r].heiz); // Räume mit Heizkörper und Fenster
 
+const LUFTRAUM = [...WARM, 'arbeit', 'hobby', 'keller'], LUEFTER = ['arbeit', 'hobby', 'keller']; // Luftsensor möglich / Lüfter statt Fenster
+
+/* Haustiere: [Symbol, Standardname, Art] */
+const TIERE = { katze: ['🐈', 'Minka', 'Katze'], hund: ['🐕', 'Balu', 'Hund'], papagei: ['🦜', 'Coco', 'Papagei'], hamster: ['🐹', 'Krümel', 'Hamster'], fische: ['🐠', 'Blubb', 'Fische'] };
+const KATZENPLATZ = [['wohn', 118, 27], ['wohn', 205, 0], ['wohn', 121, 72], ['schlaf', 126, 31], ['schlaf', 37, 98], ['kueche', 452, 96], ['kueche', 371, 72], ['bad', 340, 41], ['flur', 270, 0], ['arbeit', 126, 38], ['hobby', 346, 34]]; // Raum, Stelle, Höhe
+const HUNDEPLATZ = [['wohn', 205, 0], ['wohn', 60, 0], ['flur', 272, 0], ['kueche', 410, 0], ['schlaf', 150, 0]];
 /* v = Versatz, wenn dort schon jemand ist */
 /* still = Bewegungsmelder sieht kaum etwas; frei = zählt als Freizeit; licht = nötige Helligkeit */
 const AKT = {
@@ -118,6 +134,8 @@ const AKT = {
   befreien:     { raum: 'wohn', x: 120, dur: 5,  licht: .28, text: 'zieht eine Socke aus dem Roboter' },
   malen:        { raum: 'hobby', x: 404, dur: 35, licht: .45, frei: 1, text: 'malt ein Bild' },
   basteln:      { raum: 'hobby', x: 346, dur: 40, licht: .45, still: 1, frei: 1, text: 'baut an der Eisenbahn' },
+  fuettern:     { raum: 'wohn', x: 258, dur: 5, licht: .28, text: 'füttert die Tiere' },
+  kuscheln:     { raum: 'wohn', x: 176, dur: 25, licht: .28, frei: 1, text: 'spielt mit den Tieren' },
   pflanzen:     { raum: 'wohn', x: 72,  dur: 10, licht: .28, frei: 1, text: 'gießt die Pflanze' }
 };
 const BEFEHLE = [
@@ -125,6 +143,7 @@ const BEFEHLE = [
   ['schlafen', '🛏️', 'Schlafen'], ['lesen', '📖', 'Lesen'], ['tv', '📺', 'Serie'], ['sport', '🏋️', 'Sport'],
   ['gitarre', '🎸', 'Gitarre'], ['rasieren', '🪒', 'Rasieren'], ['haare', '✂️', 'Haare schneiden'], ['zaehne', '🪥', 'Zähne putzen'],
   ['malen', '🎨', 'Malen', 'dach'], ['basteln', '🚂', 'Eisenbahn', 'dach'],
+  ['kuscheln', '🐾', 'Spielen', 'katze', 'hund'], ['fuettern', '🥣', 'Füttern', ...Object.keys(TIERE)], ['gassi', '🦮', 'Gassi gehen', 'hund'],
   ['waesche', '🧺', 'Wäsche'], ['abwasch', '🍽️', 'Abwasch'], ['saugen', '🧹', 'Staubsaugen'],
   ['fenster', '🪟', 'Fenster zu'], ['tonne', '🗑️', 'Tonne raus'],
   ['hof', '♻️', 'Wertstoffhof']
@@ -137,6 +156,14 @@ const SHOP = [
   ...['arbeit', 'hobby'].flatMap(r => [
     { g: 'Ausbau', id: 'lampe_' + r, name: 'Smarte Lampe ' + RAUM[r].name, icon: '💡', preis: 100, braucht: 'dach', text: 'Lässt sich über Regeln schalten und dimmen.' },
     { g: 'Ausbau', id: 'melder_' + r, name: 'Bewegungsmelder ' + RAUM[r].name, icon: '👁️', preis: 100, braucht: 'dach', text: 'Sieht Bewegung – aber niemanden, der still sitzt.' }]),
+  { g: 'Haustiere', id: 'katze', name: 'Katze', icon: '🐈', preis: 250, text: 'Macht, was sie will. Läuft vor jeden Melder und will ständig rein und raus.' },
+  { g: 'Haustiere', id: 'hund', name: 'Hund', icon: '🐕', preis: 350, text: 'Will dreimal am Tag raus und freut sich über jeden.' },
+  { g: 'Haustiere', id: 'papagei', name: 'Papagei', icon: '🦜', preis: 200, text: 'Hört gut zu und spricht alles nach. Auch Befehle an den Lautsprecher.' },
+  { g: 'Haustiere', id: 'hamster', name: 'Hamster', icon: '🐹', preis: 120, text: 'Verschläft den Tag und läuft nachts einen Marathon.' },
+  { g: 'Haustiere', id: 'fische', name: 'Fische', icon: '🐠', preis: 100, text: 'Ruhig, bunt und genügsam. Frieren aber schnell.' },
+  { g: 'Haustiere', id: 'immun', name: 'Tierimmune Melder', icon: '🛡️', preis: 180, tier: 1, text: 'Rüstet alle Bewegungsmelder um. Sie sehen dann keine Tiere mehr.' },
+  { g: 'Haustiere', id: 'automat', name: 'Futterautomat', icon: '🥣', preis: 200, tier: 1, text: 'Füllt Näpfe per Regel und merkt, wenn einer leer ist.' },
+  { g: 'Haustiere', id: 'klappe', name: 'Smarte Katzenklappe', icon: '🚪', preis: 180, braucht: 'katze', text: 'Die Katze geht allein raus und rein. Weiß, welches Tier draußen ist.' },
   { g: 'Licht', id: 'lampe_bad', name: 'Smarte Lampe Bad', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_schlaf', name: 'Smarte Lampe Schlafzimmer', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
   { g: 'Licht', id: 'lampe_kueche', name: 'Smarte Lampe Küche', icon: '💡', preis: 30, text: 'Lässt sich über Regeln schalten und dimmen.' },
@@ -158,6 +185,9 @@ const SHOP = [
   { g: 'Rollos', id: 'rollo_bad', name: 'Rollomotor Bad', icon: '🪟', preis: 80, text: 'Sichtschutz beim Duschen – hoffentlich.' },
   ...WARM.map(r => ({ g: 'Klima', id: 'therm_' + r, name: 'Thermostat ' + RAUM[r].name, icon: '🌡️', preis: 160, text: 'Misst die Temperatur und hält sie auf Wunsch.' })),
   { g: 'Klima', id: 'kontakt', name: 'Fensterkontakte', icon: '🪟', preis: 200, text: 'Melden, wenn ein Fenster auf- oder zugeht.' },
+  ...WARM.map(r => ({ g: 'Lüftung', id: 'fmotor_' + r, name: 'Fenstermotor ' + RAUM[r].name, icon: '⚙️', preis: 300, text: 'Öffnet und schließt das Fenster per Regel. Messen kann er nichts.' })),
+  ...LUEFTER.map(r => ({ g: 'Lüftung', id: 'luefter_' + r, name: 'Lüfter ' + RAUM[r].name, icon: '🌬️', preis: 180, braucht: r === 'keller' ? 'keller' : 'dach', text: 'Bläst verbrauchte Luft nach draußen. Schaltet nur, misst nichts.' })),
+  ...LUFTRAUM.map(r => ({ g: 'Lüftung', id: 'luft_' + r, name: 'Luftsensor ' + RAUM[r].name, icon: '🍃', preis: 120, ...(RAUM[r].dach ? { braucht: 'dach' } : r === 'keller' ? { braucht: 'keller' } : {}), text: r === 'keller' ? 'Merkt, wenn es im Keller zu feucht wird.' : 'Merkt, wenn die Luft verbraucht ist.' })),
   { g: 'Unterhaltung', id: 'tv', name: 'Smart-TV', icon: '📺', preis: 350, text: 'Hört auf Zuruf und auf Regeln. Nie wieder Fernbedienung suchen.' },
   { g: 'Unterhaltung', id: 'musik', name: 'Musikanlage', icon: '🎶', preis: 500, text: 'Lautsprecher in jedem Raum. Die Musik kann deiner Figur folgen.' },
   { g: 'Zentrale', id: 'szenen', name: 'Szenen', icon: '🎬', preis: 300, text: 'Fasst mehrere Aktionen unter einem Namen zusammen.' },
@@ -212,11 +242,13 @@ const WENN = {
   muell:  { name: 'Morgen ist Müllabfuhr (18 Uhr)', hat: 'muell' },
   temp:   { name: 'Temperatur wird …', raum: 'therm', grad: 1 },
   fenster:{ name: 'Fenster geht auf oder zu', hat: 'kontakt', fr: 1, zw: [[1, 'geht auf'], [0, 'geht zu']] },
+  luft:   { name: 'Luft wird schlecht oder gut', raum: 'luft', zw: [[1, 'wird schlecht'], [0, 'wird wieder gut']] },
   tv:     { name: 'Fernseher geht an oder aus', hat: 'tv', zw: [[1, 'geht an'], [0, 'geht aus']] },
   kommt:  { name: 'Person kommt heim', hat: 'klingel', pers: 1 },
   geht:   { name: 'Person geht aus dem Haus', hat: 'klingel', pers: 1 },
   betritt:{ name: 'Leerer Raum wird betreten', hat: 'praesenz', rr: 1 },
   leer:   { name: 'Raum wird leer', hat: 'praesenz', rr: 1 },
+  napf:   { name: 'Napf wird leer', hat: 'automat', tier: 'alle' },
   szene:  { name: 'Szene startet', hat: 'szenen', sz: 1 }
 };
 const UND = {
@@ -231,10 +263,13 @@ const UND = {
   jemand:   { name: 'Jemand ist im Raum', hat: 'praesenz', rr: 1 },
   zuhaus:   { name: 'Person ist zu Hause', hat: 'klingel', pers: 2 },
   alleschl: { name: 'Alle schlafen', hat: 'wecker', hat2: 'partner' },
+  napf:     { name: 'Napf ist leer', hat: 'automat', tier: 'alle' },
+  tierraus: { name: 'Tier ist draußen', hat: 'klappe', tier: 'raus' },
   voll:     { name: 'Maschine ist beladen', ger: ['wm', 'tr', 'sm'] },
   muell:    { name: 'Morgen ist Müllabfuhr', hat: 'muell' },
   temp:     { name: 'Temperatur ist …', raum: 'therm', grad: 1 },
   fenster:  { name: 'Fenster ist offen', hat: 'kontakt', fr: 1 },
+  luft:     { name: 'Luft ist verbraucht', raum: 'luft' },
   tv:       { name: 'Fernseher läuft', hat: 'tv' },
   musik:    { name: 'Musik läuft', hat: 'musik' }
 };
@@ -247,8 +282,12 @@ const DANN = {
   blink:  { name: 'Lampe blinken lassen', raum: 'lampe' },
   warten: { name: 'Warten, dann weiter', wart: 1 },
   heiz:   { name: 'Heizung einstellen', raum: 'therm', soll: 1 },
+  fmotor: { name: 'Fenster öffnen oder schließen', raum: 'fmotor', zw: [[1, 'auf'], [0, 'zu']] },
+  luefter:{ name: 'Lüfter schalten', raum: 'luefter', zw: [[1, 'an'], [0, 'aus']] },
   tv:     { name: 'Fernseher schalten', hat: 'tv', zw: [[1, 'an'], [0, 'aus']] },
   musik:  { name: 'Musik spielen', hat: 'musik', laut: 1 },
+  futter: { name: 'Tiere füttern', hat: 'automat', tier: 'alle' },
+  klappe: { name: 'Katzenklappe', hat: 'klappe', zw: [[0, 'verriegeln'], [1, 'entriegeln']] },
   szene:  { name: 'Szene starten', hat: 'szenen', sz: 1 }
 };
 
@@ -267,11 +306,13 @@ const HILFE = {
     muell: 'Löst um 18 Uhr aus, wenn am nächsten Morgen eine Tonne geleert wird.',
     temp: 'Löst in dem Moment aus, in dem die Temperatur den Wert kreuzt.',
     fenster: 'Löst aus, wenn das Fenster geöffnet oder geschlossen wird.',
+    luft: 'Löst aus, wenn der Luftsensor umschlägt. Schlecht wird sie durchs Schlafen, Duschen, Kochen und Arbeiten, im Keller durch nasse Wäsche.',
     tv: 'Löst aus, wenn der Fernseher an- oder ausgeht, egal durch wen.',
     kommt: 'Löst aus, wenn jemand von draußen heimkommt. Kurz die Tonne rausbringen zählt nicht.',
     geht: 'Löst aus, wenn jemand das Haus verlässt. Vorsicht: Vielleicht ist noch jemand da.',
     betritt: 'Löst aus, wenn jemand in einen Raum kommt, in dem vorher niemand war.',
     leer: 'Löst aus, sobald die letzte Person den Raum verlässt. Der Saugroboter zählt nicht.',
+    napf: 'Löst aus, sobald ein Napf fast leer ist. Dann den Futterautomaten starten.',
     szene: 'Löst aus, wenn diese Szene startet. So kannst du eine Szene erweitern.'
   },
   und: {
@@ -286,10 +327,13 @@ const HILFE = {
     jemand: 'Stimmt, solange jemand im Raum ist, auch beim Lesen und Schlafen. Der Saugroboter zählt nicht.',
     zuhaus: 'Stimmt, solange genau diese Person im Haus ist.',
     alleschl: 'Stimmt, wenn alle schlafen, die zu Hause sind. Sicherer als eine feste Uhrzeit.',
+    napf: 'Stimmt, solange der Napf fast leer ist. Schützt vor doppeltem Füttern.',
+    tierraus: 'Stimmt, solange das Tier draußen ist. Prüfe das, bevor du die Klappe verriegelst.',
     voll: 'Stimmt, wenn die Maschine beladen ist. Bei der Spülmaschine ab 60 % voll.',
     muell: 'Stimmt am Tag vor einer Abholung.',
     temp: 'Stimmt, solange die Temperatur unter oder über dem Wert liegt.',
     fenster: 'Stimmt, solange das Fenster offen ist.',
+    luft: 'Stimmt, sobald die Luft schlecht ist, und bleibt so, bis wirklich gut gelüftet wurde. Da flattert nichts.',
     tv: 'Stimmt, solange der Fernseher läuft.',
     musik: 'Stimmt, solange irgendwo Musik läuft.'
   },
@@ -302,8 +346,12 @@ const HILFE = {
     blink: 'Lässt die Lampe 10 Minuten blinken. Das sieht nur, wer im Raum ist.',
     warten: 'Hält die Regel an und macht danach mit der nächsten Aktion weiter.',
     heiz: 'Stellt das Thermostat ein. Aufheizen dauert, also früh genug starten.',
+    fmotor: 'Fährt das Fenster auf oder zu. Denk an die Heizung und daran, wer gerade im Raum ist. Gut gelüftet ist nach etwa 10 Minuten.',
+    luefter: 'Schaltet den Lüfter. Nach etwa 20 Minuten ist die Luft wieder gut.',
     tv: 'Schaltet den Fernseher. Läuft er abends, setzt sich die Figur gern davor.',
     musik: 'Spielt Musik. Leise und normal heben die Laune, laut stört nachts alle.',
+    futter: 'Füllt den Napf ganz auf. War er noch gut gefüllt, wird das Tier kugelrund.',
+    klappe: 'Verriegelt oder entriegelt die Klappe. Wer draußen ist, bleibt dann draußen.',
     szene: 'Führt alle Aktionen der Szene aus.'
   },
   shop: {
@@ -315,6 +363,10 @@ const HILFE = {
     wecker: 'Schaltet „Wecker klingelt“ und „Niemand schläft“ frei. Wochenenden bleiben ruhig.', kaffee: 'Beispiel: Wenn der Wecker klingelt, Kaffee brühen. Dann ist er nach Dusche und Anziehen noch heiß.',
     praesenz: 'Beispiel im Schaltplan: Jemand ist im Wohnzimmer UND draußen dunkel, dann Lampe an. Beim Lesen bleibt es hell.', klingel: 'Beispiel: Person kommt heim, dann Licht im Wohnzimmer an und Heizung höher.',
     dach: 'Der Schreibtisch zieht nach oben. Beide Räume haben anfangs normale Lichtschalter. Im Hobbyraum gibt es Malen und Eisenbahn als Freizeit.', partner: 'Arbeitet Montag bis Freitag auswärts, geht später ins Bett und mag es wärmer. Handgriffe von beiden zählen zusammen, Freizeit auch.',
+    katze: 'Ohne Klappe steht sie vor der Haustür und wartet, bis jemand öffnet. Fährt gern auf dem Saugroboter mit.', hund: 'Morgens, nachmittags und abends geht jemand mit ihm raus. Das zählt nicht als Handgriff und hebt die Laune.', papagei: 'Wenn ihm langweilig ist, ruft er dem Lautsprecher Befehle zu. Dafür braucht es Lautsprecher und smarte Lampe im Wohnzimmer.',
+    hamster: 'Steht im Hobbyraum, ohne Dachgeschoss im Schlafzimmer. Sein Rad löst nachts den Bewegungsmelder aus.', fische: 'Das Aquarium steht im Wohnzimmer. Unter 17 °C wird es ihnen dort zu kalt.', immun: 'Den Saugroboter sehen die Melder weiterhin. Menschen natürlich auch.',
+    automat: 'Beispiel: Wenn ein Napf leer wird, alle Tiere füttern. Spart Handgriffe und nächtliche Weckrufe.', klappe: 'Beispiel im Schaltplan: NICHT Katze draußen UND zwischen 21 und 7 Uhr, dann verriegeln. Um 7 Uhr wieder entriegeln.',
+    fmotor: 'Öffnet eine Regel das Fenster, lüftet in diesem Raum niemand mehr selbst. Ob es offen ist, wissen nur die Fensterkontakte.', luefter: 'Beispiel im Schaltplan: Luft ist verbraucht, dann Lüfter an. Er geht von selbst wieder aus, wenn die Luft gut ist.', luft: 'Beispiel: Luft im Bad wird schlecht, dann Fenster auf. Wird wieder gut, dann Fenster zu. Ohne Motor hilft eine Durchsage.',
     kontakt: 'Beispiel: Fenster geht auf, dann Heizung auf 10 °C. Geht es zu, wieder auf 21 °C.', tv: 'Beispiel: Wenn der Fernseher angeht und es dunkel ist, Licht auf 40 % und Rollo runter.',
     musik: 'Beispiel: Um 16 Uhr leise Musik, die der Figur folgt. Vorher prüfen, ob der Fernseher läuft.', szenen: 'Beispiel: „Gute Nacht“ schaltet alle Lampen aus, fährt die Rollos runter und senkt die Heizung.',
     keller: 'Spart den Waschsalon, also rund zwei Stunden je Wäsche.', wm: 'Schaltet „beladen“, „fertig“ und „starten“ für die Waschmaschine frei.', tr: 'Schaltet „beladen“, „fertig“ und „starten“ für den Trockner frei.',
@@ -386,6 +438,22 @@ const PANNEN = {
   serie:        ['💔', 'Die Lieblingsserie', 'Folge 8, sie wollten sich gerade küssen. Bildschirm schwarz. {n} schaut dich sehr lange an.', 'Vor dem Ausschalten prüfen, ob noch jemand im Wohnzimmer ist.'],
   allesaus:     ['🌑', 'Und tschüss', 'Einer geht aus dem Haus, die Automatik macht alles aus. {n} ist noch da.', 'Bedingung NICHT „Jemand ist zu Hause“.'],
   feierabend:   ['🕯️', 'Feierabend für alle', 'Einer schläft schon, also macht das Haus dunkel. {n} war aber noch beschäftigt.', '„Alle schlafen“ ist sicherer als eine feste Uhrzeit, und Präsenzmelder sehen auch, wer still sitzt.'],
+  eisdusche:    ['🥶', 'Eisdusche', 'Das Bad lüftet sich. {n} steht noch unter der Dusche und singt plötzlich eine Oktave höher.', 'Fenster erst öffnen, wenn keine Bewegung mehr im Bad ist.'],
+  nordpol:      ['🛌', 'Bettzipfel am Nordpol', 'Frische Winterluft direkt am Kopfkissen. {n} träumt kurz von Pinguinen und ist dann wach.', 'Bedingung „Niemand schläft“.'],
+  offenetuer:   ['🪟', 'Tag des offenen Fensters', 'Alle sind weg, unten steht das Fenster weit auf. Eine Taube hat sich schon umgesehen.', 'Wenn die letzte Person geht, alle Fenster zu.'],
+  tropfstein:   ['🦇', 'Tropfsteinhöhle', 'Im Keller ist es seit Stunden klatschnass. An der Decke hängt die erste Fledermaus zur Probe.', 'Lüfter an, solange die Luft im Keller verbraucht ist.'],
+  dauerluefter: ['🌪️', 'Dauerlüfter', 'Der Lüfter läuft seit Stunden, dabei ist die Luft längst wunderbar. Er weiß nur nicht, wann Schluss ist.', 'Lass ihn über den Luftsensor auch wieder ausgehen.'],
+  tierlicht:    ['🐾', 'Vier Pfoten, volles Licht', 'Der Melder sieht Bewegung und macht hell. Es war keine Person, sondern jemand mit Schwanz.', 'Tierimmune Melder oder Präsenzmelder sehen keine Tiere.'],
+  hamsterrad:   ['🎡', 'Marathon um Mitternacht', 'Kilometer 12, die Scheinwerfer gehen an. Der Hamster hält das für Applaus.', 'Melder im Hamsterzimmer nachts ausklammern oder tierimmun machen.'],
+  papagei:      ['🦜', '„Licht an! Licht aus!“', 'Der Papagei hat gelernt, wie man mit dem Lautsprecher spricht. Er findet sich sehr witzig.', 'Ihm ist langweilig. Leise Musik oder der Fernseher im Wohnzimmer lenkt ihn ab.'],
+  katzenrobo:   ['🏇', 'Freie Fahrt', 'Die Katze sitzt auf dem Saugroboter und fährt durchs Haus wie eine Königin. Gesaugt wird nur noch die Hälfte.', 'Schick den Roboter los, wenn die Katze draußen ist.'],
+  hundklingel:  ['🔔', 'Es hat geklingelt', 'Der Hund drückt mit der Nase auf die Türklingel. Das Haus begrüßt ihn wie ein Familienmitglied.', 'Nimm bei „Person kommt heim“ eine bestimmte Person statt „egal wer“.'],
+  maus:         ['🐁', 'Ein Geschenk für dich', 'Die Katze kommt nachts durch die Klappe und legt {n} etwas aufs Kissen. Es bewegt sich noch.', 'Verriegle die Klappe abends, wenn die Katze drinnen ist.'],
+  ausgesperrt:  ['🙀', 'Ausgesperrt', 'Die Klappe ist zu, die Katze sitzt davor. Den Blick wird {n} nicht so schnell vergessen.', 'Vor dem Verriegeln prüfen: NICHT „Tier ist draußen“.'],
+  kugelrund:    ['🎈', 'Kugelrund', 'Der Napf war noch voll, der Automat hat trotzdem nachgelegt. Rollen geht jetzt schneller als laufen.', 'Bedingung „Napf ist leer“.'],
+  tatze:        ['🐾', 'Tatze im Gesicht', 'Es ist noch dunkel, der Napf ist leer. Die Katze weckt {n} mit viel Gefühl und wenig Geduld.', 'Ein Futterautomat ist nachts wach, damit du es nicht sein musst.'],
+  eisfisch:     ['🧊', 'Fischstäbchen', 'Im Wohnzimmer ist es so kalt, dass die Fische zusammenrücken und nach einer Decke schauen.', 'Heize das Wohnzimmer auch nachts auf mindestens 18 °C.'],
+  pfuetze:      ['💧', 'Kleiner See im Flur', 'Der Hund hat lange gewartet. Sehr lange. Jetzt schaut er unbeteiligt aus dem Fenster.', 'Lass Zeit für die drei Hunderunden, vor allem am Wochenende. Unter Figur schickst du jemanden selbst los.'],
   zuspaet:      ['💦', 'Zu spät', 'Es war dringend. Jetzt nicht mehr.', '{n} rechtzeitig aufs Klo lassen.']
 };
 
@@ -418,7 +486,11 @@ const ZIELE = [
   ['hand0h', 'Ein Tag ohne Handgriff, trotz Haushalt', 300],
   ['dach', 'Baue das Dachgeschoss aus', 60],
   ['willk', 'Licht an, wenn jemand im Dunkeln heimkommt', 100],
-  ['hand0z', 'Ein Tag ohne Handgriff, obwohl ihr zu zweit seid', 400]
+  ['hand0z', 'Ein Tag ohne Handgriff, obwohl ihr zu zweit seid', 400],
+  ['tier1', 'Das erste Haustier zieht ein', 40],
+  ['futter3', 'Drei Tage lang füllt nur der Automat die Näpfe', 120],
+  ['zoo', 'Alle fünf Tierarten leben bei dir', 150],
+  ['lueft3', 'Drei Tage lang lüftet nur die Automatik', 150]
 ];
 
 const ZIELHILFE = {
@@ -450,7 +522,11 @@ const ZIELHILFE = {
   hand0h: 'Ein Tag ohne Handgriff, an dem {n} trotzdem etwas im Haushalt erledigt, zum Beispiel Wäsche oder Geschirr. Der Keller muss da sein.',
   dach: 'Das Dachgeschoss gibt es im Shop unter Ausbau.',
   willk: 'Die Lampe im Wohnzimmer muss per Automatik angehen, wenn jemand zur Haustür reinkommt und es draußen dunkel ist.',
-  hand0z: 'Ein Tag von 4 Uhr bis 4 Uhr ohne Handgriff, wenn der Partner schon eingezogen ist.'
+  hand0z: 'Ein Tag von 4 Uhr bis 4 Uhr ohne Handgriff, wenn der Partner schon eingezogen ist.',
+  tier1: 'Haustiere gibt es im Shop.',
+  futter3: 'Mindestens ein Tier, jeden Tag füllt der Automat per Regel nach, und niemand füttert von Hand. Gezählt wird von 4 Uhr bis 4 Uhr.',
+  zoo: 'Katze, Hund, Papagei, Hamster und Fische.',
+  lueft3: 'Jeden Tag lüftet ein Fenstermotor per Regel, und niemand macht selbst ein Fenster auf. Von Hand gelüftet werden sonst Schlafzimmer und Bad.'
 };
 
 const HAARE = [['kurz', 'Kurz'], ['locken', 'Locken'], ['lang', 'Lang'], ['dutt', 'Dutt'], ['glatze', 'Glatze']];

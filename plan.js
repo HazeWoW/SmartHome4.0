@@ -18,10 +18,10 @@ function planGueltig(P) {
 }
 const alleWenn = () => [...S.regeln.filter(R => R.an).map(R => R.wenn), ...S.plaene.flatMap(P => P.k.filter(n => n.t === 'wenn').map(n => n.b))];
 function planEreignis(passt) { S.plaene.forEach(P => P.k.forEach(n => { if (n.t === 'wenn' && passt(n.b)) (n.s = n.s || {}).bis = S.t + 1; })); }
-const gegen = a => a.typ === 'lampe' && a.v ? { typ: 'lampe', r: a.r, v: 0 } : a.typ === 'tv' && a.z ? { typ: 'tv', z: 0 } : a.typ === 'musik' && a.v ? { typ: 'musik', v: 0, ort: a.ort } : null;
+const gegen = a => a.typ === 'lampe' && a.v ? { typ: 'lampe', r: a.r, v: 0 } : a.typ === 'tv' && a.z ? { typ: 'tv', z: 0 } : a.typ === 'musik' && a.v ? { typ: 'musik', v: 0, ort: a.ort } : (a.typ === 'fmotor' || a.typ === 'luefter') && a.z ? { typ: a.typ, r: a.r, z: 0 } : null;
 const planAktionen = () => S.plaene.filter(P => P.an).flatMap(P => P.k.filter(n => n.t === 'out').flatMap(n => [...alleDann({ dann: [n.a] }), ...(n.f !== 'nichts' && gegen(n.a) ? [gegen(n.a)] : [])]));
 function planThemen(P, n) { // alle Eingänge, die zu diesem Ausgang führen
-  const { zu } = planOrdnung(P), da = {}, t = []; const g = q => { if (da[q.id]) return; da[q.id] = 1; if (q.b) { if (q.b.typ === 'fertig' || q.b.typ === 'watt') t.push(q.b.g); if (q.b.typ === 'muell') t.push('muell'); if (q.b.typ === 'fenster' && (q.t === 'ist' || q.b.z)) t.push('fenster'); } zu[q.id].forEach(l => l.forEach(g)); }; g(n); return [...new Set(t)];
+  const { zu } = planOrdnung(P), da = {}, t = []; const g = q => { if (da[q.id]) return; da[q.id] = 1; if (q.b) { if (q.b.typ === 'fertig' || q.b.typ === 'watt') t.push(q.b.g); if (q.b.typ === 'muell') t.push('muell'); if (q.b.typ === 'fenster' && (q.t === 'ist' || q.b.z)) t.push('fenster'); if (q.b.typ === 'luft' && (q.t === 'ist' || q.b.z)) t.push('luft'); } zu[q.id].forEach(l => l.forEach(g)); }; g(n); return [...new Set(t)];
 }
 const planMeldet = th => S.plaene.some(P => P.an && P.k.some(n => n.t === 'out' && alleDann({ dann: [n.a] }).some(a => a.typ === 'sagen' || a.typ === 'blink') && planThemen(P, n).includes(th)));
 const planHeiztBeiFenster = r => S.plaene.some(P => P.an && P.k.some(n => n.b && n.b.typ === 'fenster' && n.b.r === r) && P.k.some(n => n.t === 'out' && n.a.typ === 'heiz' && n.a.r === r));
@@ -78,7 +78,7 @@ function planLampen(P) { // vergessene Lampen: nach Änderungen sofort, von Hand
     if (leer && (L.by === 'hand' || ab) || (ab && L.by === 'auto' && !da)) { log('regel', 'Schaltplan „' + P.name + '“ → vergessene Lampe ' + RAUM[k].name + ' aus'); const alt = chef; chef = 'plan'; try { setLampe(k, 0, 'auto'); } finally { chef = alt; } } });
 }
 function planLoslassen(P) { // beim Ausschalten oder Löschen: gehaltene Geräte mit ausmachen
-  P.k.forEach(n => { if (n.t === 'out' && n.s && n.s.o && n.f !== 'nichts' && gegen(n.a)) { const g = gegen(n.a); if (g.typ === 'lampe') setLampe(g.r, 0, 'app'); else if (g.typ === 'tv') setTv(0, 'app'); else setMusik(0, g.ort, 'app'); } });
+  P.k.forEach(n => { if (n.t === 'out' && n.s && n.s.o && n.f !== 'nichts' && gegen(n.a)) { const g = gegen(n.a); if (g.typ === 'lampe') setLampe(g.r, 0, 'app'); else if (g.typ === 'tv') setTv(0, 'app'); else if (g.typ === 'fmotor') setFenster(g.r, 0, 'app'); else if (g.typ === 'luefter') setLuefter(g.r, 0, 'app'); else setMusik(0, g.ort, 'app'); } });
 }
 function planSchalten(P, an) {
   if (!an && P.an) planLoslassen(P); P.abgleich = 1;
@@ -97,7 +97,7 @@ function planOrdnen(P) { // Spalten nach Tiefe
 function planNeu(name) { return { id: S.pid++, name, an: false, nid: 1, k: [], l: [] }; }
 function planKnoten(P, o) { const n = Object.assign({ id: P.nid++, x: 0, y: P.k.length * 78 }, o); P.k.push(n); planGeaendert(P); return n; }
 function planLinie(P, a, b, p = 0) { if (a.id === undefined || P.l.some(l => l.a === a.id && l.b === b.id && l.p === p)) return false; P.l.push({ a: a.id, b: b.id, p }); planGeaendert(P); return true; }
-const alsZustand = w => w.typ === 'bew' ? { typ: 'bewegung', r: w.r } : w.typ === 'tv' && w.z ? { typ: 'tv' } : w.typ === 'fenster' && w.z ? { typ: 'fenster', r: w.r } : w.typ === 'temp' ? { typ: 'temp', r: w.r, vgl: w.vgl, grad: w.grad } : w.typ === 'dunkel' ? { typ: 'dunkel' } : w.typ === 'betritt' ? { typ: 'jemand', r: w.r } : null;
+const alsZustand = w => w.typ === 'bew' ? { typ: 'bewegung', r: w.r } : w.typ === 'tv' && w.z ? { typ: 'tv' } : w.typ === 'fenster' && w.z ? { typ: 'fenster', r: w.r } : w.typ === 'temp' ? { typ: 'temp', r: w.r, vgl: w.vgl, grad: w.grad } : w.typ === 'dunkel' ? { typ: 'dunkel' } : w.typ === 'betritt' ? { typ: 'jemand', r: w.r } : w.typ === 'napf' ? { typ: 'napf', tier: w.tier } : w.typ === 'luft' && w.z ? { typ: 'luft', r: w.r } : null;
 function planAusRegel(R, mitAus) {
   const P = planNeu(regelName(R).slice(0, 40)), kopie = o => JSON.parse(JSON.stringify(o)); let q = planKnoten(P, mitAus ? { t: 'ist', b: alsZustand(R.wenn) } : { t: 'wenn', b: kopie(R.wenn) }), erg = null;
   R.und.forEach((b0, i) => { const b = kopie(b0), nicht = b.nicht, op = b.op === 'ODER' ? 'oder' : 'und'; delete b.nicht; delete b.op; let n = planKnoten(P, { t: 'ist', b }); if (nicht) { const g = planKnoten(P, { t: 'nicht' }); planLinie(P, n, g); n = g; }
@@ -126,6 +126,8 @@ function satzZustand(b, neg) {
     case 'lampean': return 'die Lampe ' + r.name + (neg ? ' aus ist' : ' an ist');
     case 'rollozu': return 'das Rollo ' + r.name + (neg ? ' nicht ganz unten ist' : ' unten ist');
     case 'wach': return neg ? 'jemand schläft' : 'niemand schläft';
+    case 'napf': return napfVon(b.tier) + (neg ? ' nicht leer ist' : ' leer ist');
+    case 'tierraus': return tierName(b.tier) + (neg ? ' drinnen ist' : ' draußen ist');
     case 'jemand': return (neg ? 'niemand ' : 'jemand ') + r.im + ' ist';
     case 'zuhaus': return persName(b.p) + (neg ? ' nicht' : '') + ' zu Hause ist';
     case 'alleschl': return neg ? 'noch jemand wach ist' : 'alle schlafen';
@@ -133,6 +135,7 @@ function satzZustand(b, neg) {
     case 'voll': return ART[b.g] + (neg ? ' nicht' : '') + ' beladen ist';
     case 'muell': return neg ? 'morgen keine Müllabfuhr ist' : 'morgen Müllabfuhr ist';
     case 'temp': return 'es ' + r.im + ' ' + (b.vgl === 'u' ? (neg ? 'mindestens ' : 'unter ') : (neg ? 'höchstens ' : 'über ')) + b.grad + ' °C hat';
+    case 'luft': return 'die Luft ' + r.im + (neg ? ' gut ist' : ' verbraucht ist');
     case 'fenster': return 'das Fenster ' + r.name + (neg ? ' zu ist' : ' offen ist');
     case 'tv': return neg ? 'der Fernseher aus ist' : 'der Fernseher läuft';
     case 'musik': return neg ? 'keine Musik läuft' : 'Musik läuft';
@@ -152,9 +155,11 @@ function satzEreignis(w) {
     case 'watt': return 'der Verbrauch ' + ARTG[w.g] + ' unter ' + w.w + ' Watt fällt';
     case 'muell': return 'es 18 Uhr wird und morgen Müllabfuhr ist';
     case 'temp': return 'es ' + r.im + (w.vgl === 'u' ? ' unter ' + w.grad + ' °C fällt' : ' über ' + w.grad + ' °C steigt');
+    case 'luft': return 'die Luft ' + r.im + (w.z ? ' schlecht wird' : ' wieder gut wird');
     case 'fenster': return 'das Fenster ' + r.name + (w.z ? ' aufgeht' : ' zugeht');
     case 'tv': return 'der Fernseher ' + (w.z ? 'angeht' : 'ausgeht');
     case 'szene': return 'die Szene ' + szName(w.s) + ' startet';
+    case 'napf': return napfVon(w.tier) + ' leer wird';
     case 'kommt': return persName(w.p) + ' heimkommt';
     case 'geht': return persName(w.p) + ' aus dem Haus geht';
     case 'betritt': return 'jemand den leeren Raum ' + r.name + ' betritt';
@@ -188,29 +193,33 @@ function satzAktion(P, n) {
   switch (a.typ) {
     case 'lampe': return 'geht die Lampe ' + r + (a.v ? ' auf ' + a.v + ' %' : ' aus');
     case 'rollo': return 'fährt das Rollo ' + r + (a.z === 1 ? ' runter' : a.z === 0 ? ' hoch' : ' auf halb');
+    case 'fmotor': return 'geht das Fenster ' + r + (a.z ? ' auf' : ' zu');
+    case 'luefter': return 'geht der Lüfter ' + r + (a.z ? ' an' : ' aus');
     case 'kaffee': return 'wird Kaffee gebrüht';
     case 'start': return 'startet ' + ART[a.g];
-    case 'sagen': { const t = planThemen(P, n); return 'kommt eine Durchsage' + (t.length ? ' (' + t.map(x => x === 'muell' ? 'Müllabfuhr' : x === 'fenster' ? 'Fenster offen' : GER[x] + ' fertig').join(', ') + ')' : ' ohne Thema'); }
+    case 'sagen': { const t = planThemen(P, n); return 'kommt eine Durchsage' + (t.length ? ' (' + t.map(x => x === 'muell' ? 'Müllabfuhr' : x === 'fenster' ? 'Fenster offen' : x === 'luft' ? 'bitte lüften' : GER[x] + ' fertig').join(', ') + ')' : ' ohne Thema'); }
     case 'blink': return 'blinkt die Lampe ' + r;
     case 'heiz': return 'geht die Heizung ' + r + ' auf ' + a.grad + ' °C';
     case 'tv': return 'geht der Fernseher ' + (a.z ? 'an' : 'aus');
     case 'musik': return a.v ? 'spielt Musik (' + LAUT.find(l => l[0] === a.v)[1] + ', ' + ORTE.find(o => o[0] === a.ort)[1] + ')' : 'geht die Musik aus';
     case 'szene': return 'startet die Szene ' + szName(a.s);
+    case 'futter': return 'füllt der Futterautomat ' + (a.tier === 'alle' ? 'alle Näpfe' : 'den Napf von ' + tierName(a.tier));
+    case 'klappe': return 'wird die Katzenklappe ' + (a.z ? 'entriegelt' : 'verriegelt');
   } return '?';
 }
 function planAusgangSatz(P, n) { // ganzer Satz für einen Ausgang
   const ein = planOrdnung(P).zu[n.id][0]; if (!ein.length) return 'Noch nichts verbunden: ' + dannText(n.a) + ' passiert nie.';
-  const nl = ein.length === 1 && ein[0].t === 'aus' ? ein[0] : null, g = gegen(n.a), er = n.a.typ === 'tv' ? 'er' : 'sie', Er = er === 'er' ? 'Er' : 'Sie';
+  const nl = ein.length === 1 && ein[0].t === 'aus' ? ein[0] : null, g = gegen(n.a), fe = n.a.typ === 'fmotor', er = n.a.typ === 'tv' || n.a.typ === 'luefter' ? 'er' : fe ? 'es' : 'sie', Er = er === 'er' ? 'Er' : fe ? 'Es' : 'Sie', an = fe ? 'offen' : 'an', aus = fe ? 'zu' : 'aus';
   const quelle2 = nl && g ? planOrdnung(P).zu[nl.id][0] : null, wenn = quelle2 ? (quelle2.length ? quelle2.map(q => planSatz(P, q, false, quelle2.length > 1 ? 'oder' : null)).join(' oder ') : 'noch nichts verbunden ist') : planSatz(P, n, false, null);
   let t = 'Wenn ' + wenn + ', ' + satzAktion(P, n).replace(/^(\S+)/, n.nach ? '$1 nach ' + minWort(n.nach) : '$1') + '.';
   if (g) {
     const andere = P.k.some(q => q !== n && q.t === 'out' && geraetKey(q.a) === geraetKey(n.a) && !gegen(q.a));
-    if (n.f === 'nichts') t += andere ? ' Ausgeschaltet wird ' + er + ' über einen anderen Ausgang.' : ' ' + Er + ' bleibt danach an.';
-    else t += nl ? ' Danach bleibt ' + er + ' noch ' + minWort(nl.m) + ' an und geht dann aus.' : ' Stimmt das nicht mehr, geht ' + er + ' wieder aus.';
+    if (n.f === 'nichts') t += andere ? ' ' + (fe ? 'Geschlossen' : 'Ausgeschaltet') + ' wird ' + er + ' über einen anderen Ausgang.' : ' ' + Er + ' bleibt danach ' + an + '.';
+    else t += nl ? ' Danach bleibt ' + er + ' noch ' + minWort(nl.m) + ' ' + an + ' und geht dann ' + aus + '.' : ' Stimmt das nicht mehr, geht ' + er + ' wieder ' + aus + '.';
   }
   return t;
 }
-const geraetKey = a => a.typ === 'lampe' ? 'lampe' + a.r : a.typ;
+const geraetKey = a => ['lampe', 'fmotor', 'luefter'].includes(a.typ) ? a.typ + a.r : a.typ;
 
 /* ---------- Hinweise auf typische Fehler ---------- */
 function planImmer(P, n) { // -1 nie, 1 immer, 0 kommt drauf an
@@ -247,6 +256,7 @@ function planHinweise(P) {
       if (n.f !== 'nichts' && mot.some(q => q.t === 'wenn')) dazu(mot.find(q => q.t === 'wenn'), 'Für Licht passt der Zustand „Gerade Bewegung“ besser. Das Ereignis meldet sich nicht, solange sich jemand ohne Pause bewegt.');
       if (mot.length && !mot.some(q => q.b.r === a.r)) dazu(n, 'Bewegung ' + RAUM[mot[0].b.r].im + ' schaltet die Lampe ' + RAUM[a.r].name + '. Ist der Raum richtig?');
     }
+    if ((a.typ === 'fmotor' || a.typ === 'luefter') && a.z && n.f === 'nichts' && !alleAkt.some(q => q.typ === a.typ && q.r === a.r && !q.z)) dazu(n, a.typ === 'fmotor' ? 'Das Fenster ' + RAUM[a.r].name + ' geht auf, aber keine Regel macht es wieder zu.' : 'Der Lüfter ' + RAUM[a.r].name + ' geht an, aber keine Regel macht ihn wieder aus.');
     if (a.typ === 'heiz' && a.r === 'schlaf' && a.grad >= 20 && !alleAkt.some(q => q.typ === 'heiz' && q.r === 'schlaf' && q.grad < 20 && q.grad > 10)) dazu(n, 'Die Heizung im Schlafzimmer wird nachts nicht heruntergestellt. Zum Schlafen reichen 17 °C.');
     if (a.typ === 'sagen' && !planThemen(P, n).length) dazu(n, 'Diese Durchsage hat kein Thema. ' + S.f.name + ' weiß dann nicht, worum es geht.');
   });

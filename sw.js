@@ -1,5 +1,5 @@
 /* Offline-Speicher: erst Netz, sonst gespeicherte Fassung. Löscht nur eigene alte Speicher. */
-const PRE = 'smarthome40-', NAME = PRE + '1.4a';
+const PRE = 'smarthome40-', NAME = PRE + '1.4.3';
 const D = ['./', 'index.html', 'style.css', 'daten.js', 'spiel.js', 'plan.js', 'planer.js', 'bild.js', 'ui.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(D)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith(PRE) && n !== NAME).map(n => caches.delete(n)))).then(() => self.clients.claim())));
