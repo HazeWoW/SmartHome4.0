@@ -233,7 +233,15 @@ function planImmer(P, n) { // -1 nie, 1 immer, 0 kommt drauf an
   }
   return an === 0 ? -1 : an === ges ? 1 : 0;
 }
-function planHinweise(P) {
+function planHerkunft(P, O, n, tief) { // Fingerabdruck von allem, was vor einem Baustein liegt
+  if (tief > 40) return '…'; const w = Object.assign({}, n, { id: 0, x: 0, y: 0, s: 0, a: 0, still: 0 }); return JSON.stringify([w, (O.zu[n.id] || []).map(z => z.map(q => planHerkunft(P, O, q, (tief || 0) + 1)).sort())]);
+}
+function planDoppelt(P, O, n, q) { // sagt q dasselbe wie n?
+  if (JSON.stringify(q.a) !== JSON.stringify(n.a)) return false; if (RAUM[n.a.r]) return true;
+  if (n.a.typ === 'sagen') { const a = planThemen(P, n), b = planThemen(P, q); return a.length > 0 && JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort()); }
+  const f = k => JSON.stringify(O.zu[k.id].map(z => z.map(x => planHerkunft(P, O, x, 0)).sort())); return O.zu[q.id][0].length > 0 && f(n) === f(q);
+}
+function planHinweise(P, alle) { // alle = auch die ausgeblendeten
   const O = planOrdnung(P), H = [], dazu = (n, t) => H.push({ id: n.id, t }), outs = P.k.filter(n => n.t === 'out');
   const oben = n => { const da = {}, l = []; const g = q => { if (da[q.id]) return; da[q.id] = 1; l.push(q); O.zu[q.id].forEach(z => z.forEach(g)); }; g(n); return l; };
   P.k.forEach(n => {
@@ -246,10 +254,10 @@ function planHinweise(P) {
   });
   const alleAkt = [...S.regeln.filter(R => R.an).flatMap(R => alleDann(R)), ...S.plaene.filter(q => q.an || q === P).flatMap(q => q.k.filter(n => n.t === 'out').flatMap(n => [...alleDann({ dann: [n.a] }), ...(n.f !== 'nichts' && gegen(n.a) ? [gegen(n.a)] : [])]))];
   outs.forEach((n, i) => {
-    if (!O.zu[n.id][0].length) return; const l = oben(n), im = planImmer(P, n), a = n.a, gleich = outs.findIndex(q => JSON.stringify(q.a) === JSON.stringify(a));
+    if (!O.zu[n.id][0].length) return; const l = oben(n), im = planImmer(P, n), a = n.a, gleich = outs.findIndex(q => q === n || planDoppelt(P, O, n, q));
     if (im < 0 && !H.some(h => l.some(q => q.id === h.id))) dazu(n, '„' + dannText(a) + '“ kann nie passieren, die Bedingungen schließen sich aus.');
     if (im > 0) dazu(n, '„' + dannText(a) + '“ ist immer an, egal was passiert.');
-    if (gleich < i) dazu(n, '„' + dannText(a) + '“ gibt es doppelt. Stimmt der Raum?');
+    if (gleich < i) dazu(n, '„' + dannText(a) + (RAUM[a.r] ? '“ kommt mehrfach vor. Absicht oder falscher Raum?' : a.typ === 'sagen' ? '“ gibt es zweimal zum selben Thema, eine davon reicht.' : '“ ist doppelt, einer davon reicht.'));
     if (a.typ === 'lampe' && a.v) {
       if (n.f === 'nichts' && !alleAkt.some(q => q.typ === 'lampe' && q.r === a.r && !q.v)) dazu(n, 'Die Lampe ' + RAUM[a.r].name + ' geht an, aber keine Regel macht sie wieder aus.');
       const mot = l.filter(q => q.b && (q.b.typ === 'bew' || q.b.typ === 'bewegung'));
@@ -260,5 +268,5 @@ function planHinweise(P) {
     if (a.typ === 'heiz' && a.r === 'schlaf' && a.grad >= 20 && !alleAkt.some(q => q.typ === 'heiz' && q.r === 'schlaf' && q.grad < 20 && q.grad > 10)) dazu(n, 'Die Heizung im Schlafzimmer wird nachts nicht heruntergestellt. Zum Schlafen reichen 17 °C.');
     if (a.typ === 'sagen' && !planThemen(P, n).length) dazu(n, 'Diese Durchsage hat kein Thema. ' + S.f.name + ' weiß dann nicht, worum es geht.');
   });
-  const da = {}; return H.filter(h => { const k = h.id + h.t; if (da[k]) return false; return da[k] = 1; });
+  const da = {}, still = h => { const n = P.k.find(q => q.id === h.id); return !!(n && n.still && n.still.includes(h.t)); }; return H.filter(h => { if (!alle && still(h)) return false; const k = h.id + h.t; if (da[k]) return false; return da[k] = 1; });
 }

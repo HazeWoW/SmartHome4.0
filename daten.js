@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.4.4';
+const VERSION = '1.4.5';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {

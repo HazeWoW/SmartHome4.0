@@ -39,7 +39,7 @@ function plAuf(id) {
   $('#plan_an').onchange = e => { planSchalten(P, e.target.checked); speichern(); plStatus(); };
   $('#plneu').onclick = () => { pl.sel = null; pl.von = null; plPalette(); };
   $('#plord').onclick = () => { merk(); planOrdnen(P); plMale(); plFit(); };
-  $('#plfit').onclick = () => plFit(.3); $('#plund').onclick = () => { const u = pl.undo.pop(); if (!u) return; const o = JSON.parse(u); P.k = o.k; P.l = o.l; P.nid = o.nid; planGeaendert(P); P.abgleich = 1; pl.sel = pl.von = null; plBlatt(''); plMale(); speichern(); };
+  $('#plfit').onclick = () => plFit(.3); $('#plund').onclick = () => { const u = pl.undo.pop(); if (!u) return; const o = JSON.parse(u); P.k = o.k; P.l = o.l; P.nid = o.nid; pl.zug = null; planGeaendert(P); P.abgleich = 1; pl.sel = pl.von = null; plBlatt(''); plMale(); speichern(); };
   $('#pltempo').onclick = () => { setTempo({ 0: 1, 1: 3, 3: 10, 10: 0 }[tempo]); plStatus(); };
   plGesten(); plMale(); plFit(); if (!P.k.length) plPalette();
 }
@@ -48,10 +48,10 @@ function plZu(still) {
   if (!P.k.length) S.plaene = S.plaene.filter(q => q !== P); speichern(); if (!still) neuMalen();
 }
 function merk() { const P = pl.P; pl.undo.push(JSON.stringify({ k: P.k, l: P.l, nid: P.nid })); if (pl.undo.length > 30) pl.undo.shift(); }
-function geaendert() { planGeaendert(pl.P); pl.P.abgleich = 1; plMale(); speichern(); }
+function geaendert() { pl.zug = null; planGeaendert(pl.P); pl.P.abgleich = 1; plMale(); speichern(); }
 function plStatus() {
   const P = pl.P; $('#plan_an').checked = P.an; $('#pltempo').textContent = tempo ? tempo + '×' : '▶ Weiter'; $('#plund').disabled = !pl.undo.length;
-  $('#plst').innerHTML = pl.von ? 'Jetzt den Punkt am anderen Baustein antippen' : P.sicherung ? '<b class="nein">Sicherung ausgelöst:</b> Der Plan hat sich selbst dauernd geschaltet' : !tempo ? '<b class="gold">Spiel pausiert</b> · ' + uhr(S.t) + ' Uhr' : P.an ? '<b class="ja">Läuft</b> · ' + uhr(S.t) + ' Uhr' : '<b class="gold">Probelauf:</b> zeigt Signale, schaltet nichts · ' + uhr(S.t) + ' Uhr';
+  $('#plst').innerHTML = pl.zug ? '<b class="gold">Kette verschieben:</b> an einem Baustein ziehen, zum Beenden daneben tippen' : pl.von ? 'Jetzt den Punkt am anderen Baustein antippen' : P.sicherung ? '<b class="nein">Sicherung ausgelöst:</b> Der Plan hat sich selbst dauernd geschaltet' : !tempo ? '<b class="gold">Spiel pausiert</b> · ' + uhr(S.t) + ' Uhr' : P.an ? '<b class="ja">Läuft</b> · ' + uhr(S.t) + ' Uhr' : '<b class="gold">Probelauf:</b> zeigt Signale, schaltet nichts · ' + uhr(S.t) + ' Uhr';
 }
 function plLage() { $('#plg').setAttribute('transform', `translate(${pl.x} ${pl.y}) scale(${pl.z})`); const q = $('#plr'); q.setAttribute('patternTransform', `translate(${pl.x} ${pl.y}) scale(${pl.z})`); }
 function plFrei() { // sichtbare Fläche neben bzw. über dem Blatt
@@ -72,7 +72,7 @@ function plMale() {
   h += '<path id="plzieh" class="pli zieh" d=""/>';
   P.k.forEach(n => {
     const w = PB(n), L = LOGIK[n.t], art = L ? 'log' : n.t === 'out' ? 'aus' : 'ein', fehlt = n.t !== 'wenn' && n.t !== 'ist' && !(L && L.hyst) && !P.l.some(l => l.b === n.id);
-    h += `<g class="plk ${art} ${sel && sel.n === n.id ? 'sel' : ''}" data-n="${n.id}" transform="translate(${n.x} ${n.y})"><rect width="${w}" height="${PH}" rx="11"/>`;
+    h += `<g class="plk ${art} ${sel && sel.n === n.id ? 'sel' : ''} ${pl.zug && pl.zug.has(n.id) ? 'mit' : ''}" data-n="${n.id}" transform="translate(${n.x} ${n.y})"><rect width="${w}" height="${PH}" rx="11"/>`;
     if (L) h += `<text x="${w / 2}" y="18" class="t1" text-anchor="middle">${esc(L.name)}</text><text x="${w / 2}" y="43" class="t3" text-anchor="middle" data-w="${n.id}">${esc(plWertText(n))}</text>`;
     else { const z = kuerze(knText(n), 19); h += `<text x="14" y="15" class="t0">${n.t === 'wenn' ? 'EREIGNIS' : n.t === 'ist' ? 'ZUSTAND' : (n.nach ? 'nach ' + minText(n.nach) : 'AUSGANG') + (gegen(n.a) ? n.a.typ === 'fmotor' ? (n.f === 'nichts' ? ' · bleibt offen' : ' · geht mit zu') : n.f === 'nichts' ? ' · bleibt an' : ' · geht mit aus' : '')}</text>` + z.map((q, i) => `<text x="14" y="${(z.length > 1 ? 31 : 38) + i * 16}" class="t2">${esc(q)}</text>`).join(''); }
     planPorts(n).forEach((q, i) => { h += `<circle class="po ${fehlt ? 'leer' : ''} ${von && von.seite === 'e' && von.id === n.id && von.p === i ? 'sel' : ''}" cx="0" cy="${portY(n, i)}" r="7"/>${q ? `<text x="13" y="${portY(n, i) + 4}" class="t0">${q}</text>` : ''}`; });
@@ -81,11 +81,13 @@ function plMale() {
   $('#plg').innerHTML = h; plKlartext(); pl.live = 0; plStatus(); plLicht();
 }
 function plKlartext() { // Leiste unten: was macht der Plan?
-  const P = pl.P, outs = P.k.filter(n => n.t === 'out').sort((a, b) => a.y - b.y), e = $('#plkt'), n = pl.hin.length; e.hidden = !P.k.length;
+  const P = pl.P, outs = P.k.filter(n => n.t === 'out').sort((a, b) => a.y - b.y), e = $('#plkt'), n = pl.hin.length, weg = planHinweise(P, true).length - n; e.hidden = !P.k.length;
   let zu0 = false; try { zu0 = localStorage.getItem('smarthome40_klartext') === 'zu'; } catch (x) { }
   e.className = zu0 ? 'zu' : ''; const t = e.scrollTop;
-  e.innerHTML = `<button id="plktb"><b>Klartext</b>${n ? `<em>${n} ${n === 1 ? 'Hinweis' : 'Hinweise'}</em>` : ''}<i>${zu0 ? 'zeigen' : 'einklappen'}</i></button>` + (zu0 ? '' : (outs.length ? outs.map(o => `<button class="sa" data-hn="${o.id}">${esc(planAusgangSatz(P, o))}</button>`).join('') : '<p>Noch kein Ausgang. Der Plan bewirkt bisher nichts.</p>') + pl.hin.map(h => `<button class="hin" data-hn="${h.id}">⚠️ ${esc(h.t)}</button>`).join(''));
+  e.innerHTML = `<button id="plktb"><b>Klartext</b>${n ? `<em>${n} ${n === 1 ? 'Hinweis' : 'Hinweise'}</em>` : ''}<i>${zu0 ? 'zeigen' : 'einklappen'}</i></button>` + (zu0 ? '' : (outs.length ? outs.map(o => `<button class="sa" data-hn="${o.id}">${esc(planAusgangSatz(P, o))}</button>`).join('') : '<p>Noch kein Ausgang. Der Plan bewirkt bisher nichts.</p>') + pl.hin.map((h, i) => `<div class="hinz"><button class="hin" data-hn="${h.id}">⚠️ ${esc(h.t)}</button><button class="hx" data-hx="${i}" aria-label="Hinweis ausblenden">✕</button></div>`).join('') + (weg ? `<button class="hzeig" id="plhz">${weg} ausgeblendete${weg === 1 ? 'n Hinweis' : ' Hinweise'} zeigen</button>` : ''));
   e.scrollTop = t; $('#plktb').onclick = () => { try { localStorage.setItem('smarthome40_klartext', zu0 ? 'auf' : 'zu'); } catch (x) { } plKlartext(); plFit(); };
+  e.querySelectorAll('[data-hx]').forEach(b => b.onclick = () => { const h = pl.hin[+b.dataset.hx], k = h && plN(h.id); if (!k) return; k.still = [...(k.still || []), h.t]; speichern(); plMale(); });
+  if ($('#plhz')) $('#plhz').onclick = () => { P.k.forEach(k => delete k.still); speichern(); plMale(); };
   e.querySelectorAll('[data-hn]').forEach(b => b.onclick = () => { const k = plN(+b.dataset.hn); if (!k) return; pl.von = null; pl.sel = { n: k.id }; plMale(); plKnotenBlatt(k); });
 }
 function plSatz(n) { const w = pl.hin.filter(h => h.id === n.id).map(h => `<p class="hinweis">⚠️ ${esc(h.t)}</p>`).join(''); return `<p class="satz">${esc(n.t === 'out' ? planAusgangSatz(pl.P, n) : 'Signal an, wenn ' + planSatz(pl.P, n, false, null) + '.')}</p>` + w; }
@@ -94,6 +96,7 @@ function plLicht() { const an = {}; pl.P.k.forEach(n => an[n.id] = !!(n.s && n.s
 function plLive(t) { if (!pl || t - pl.live < 120) return; pl.live = t; plLicht(); plStatus(); }
 
 /* ---------- Finger ---------- */
+function plZug(n) { pl.zug = new Set(kette(pl.P, n, true).map(k => k.id)); pl.sel = pl.von = null; plBlatt(''); plMale(); }
 function plGesten() {
   const svg = $('#pls'), F = new Map(); let g = null;
   const lokal = e => { const r = svg.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }, welt = p => ({ x: (p.x - pl.x) / pl.z, y: (p.y - pl.y) / pl.z });
@@ -102,24 +105,29 @@ function plGesten() {
   const verbinde = (a, b) => { if (!a || !b || a.seite === b.seite) return false; if (a.id === b.id) { toast('Ein Baustein kann nicht mit sich selbst verbunden sein', 'fehler'); return false; } const [aus, ein] = a.seite === 'a' ? [a, b] : [b, a]; merk(); if (!planLinie(pl.P, { id: aus.id }, { id: ein.id }, ein.p)) { pl.undo.pop(); toast('Die Linie gibt es schon', 'fehler'); } pl.von = null; geaendert(); return true; };
   const zielPort = (w, von) => { const s = von.seite === 'a' ? 'e' : 'a', p = amPort(w, s); if (p) return p; const n = amKnoten(w); if (!n) return null; if (s === 'a') return n.t === 'out' ? null : { id: n.id, seite: 'a', p: 0 }; return planPorts(n).length ? { id: n.id, seite: 'e', p: planPorts(n).length > 1 && w.y > n.y + PH / 2 ? 1 : 0 } : null; };
   svg.onpointerdown = e => {
-    e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); try { svg.setPointerCapture(e.pointerId); } catch (x) { } const p = lokal(e); F.set(e.pointerId, p);
+    if (g) clearTimeout(g.uhr); e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); try { svg.setPointerCapture(e.pointerId); } catch (x) { } const p = lokal(e); F.set(e.pointerId, p);
     if (F.size === 2) { const [a, b] = [...F.values()]; if (g && g.art === 'linie') $('#plzieh').setAttribute('d', ''); g = { art: 'zoom', d: Math.hypot(a.x - b.x, a.y - b.y), z: pl.z, m: welt({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) }; return; }
     if (F.size > 2) return; const w = welt(p), l0 = e.target.dataset && e.target.dataset.l; let po = amPort(w); if (po && l0 != null && po.d > 15 / pl.z) po = null; // Mitte einer kurzen Linie
-    const n = po ? null : amKnoten(w), l = l0;
+    let n = po ? null : amKnoten(w); const l = l0;
+    if (pl.zug) { const k = amKnoten(w) || (po && plN(po.id)) || (l0 != null && plN(pl.P.l[+l0].a)); if (k && pl.zug.has(k.id)) { n = k; po = null; } } // in der Kette zählt jede Stelle als Griff
     g = { art: po ? 'linie' : n ? 'knoten' : 'schieben', po, n, l, p0: p, w0: w, x: pl.x, y: pl.y, nx: n && n.x, ny: n && n.y, los: false };
+    if (n && !pl.zug && !pl.von) { const h = g; h.uhr = setTimeout(() => { if (g === h && !h.los && F.size === 1 && kette(pl.P, n, true).length > 1) { plZug(n); h.lang = true; if (navigator.vibrate) navigator.vibrate(12); } }, 420); } // lange halten = ganze Kette
   };
   svg.onpointermove = e => {
     if (!F.has(e.pointerId) || !g) return; const p = lokal(e); F.set(e.pointerId, p);
     if (g.art === 'zoom') { if (F.size < 2) return; const [a, b] = [...F.values()], z = clamp(g.z * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, g.d), .3, 2.2); pl.z = z; pl.x = (a.x + b.x) / 2 - g.m.x * z; pl.y = (a.y + b.y) / 2 - g.m.y * z; return plLage(); }
-    if (!g.los && Math.hypot(p.x - g.p0.x, p.y - g.p0.y) < 7) return; if (!g.los) { g.los = true; if (g.art === 'knoten') merk(); } const w = welt(p);
+    if (!g.los && Math.hypot(p.x - g.p0.x, p.y - g.p0.y) < 7) return; if (!g.los) { g.los = true; clearTimeout(g.uhr); if (g.art === 'knoten') { merk(); if (pl.zug && pl.zug.has(g.n.id)) g.alle = pl.P.k.filter(k => pl.zug.has(k.id)).map(k => [k, k.x, k.y]); else pl.zug = null; } } const w = welt(p);
     if (g.art === 'schieben') { pl.x = g.x + p.x - g.p0.x; pl.y = g.y + p.y - g.p0.y; plLage(); }
+    else if (g.alle) { const dx = Math.round((w.x - g.w0.x) / 10) * 10, dy = Math.round((w.y - g.w0.y) / 10) * 10; if (dx !== g.dx || dy !== g.dy) { g.dx = dx; g.dy = dy; g.alle.forEach(([k, x, y]) => { k.x = x + dx; k.y = y + dy; }); plMale(); } }
     else if (g.art === 'knoten') { g.n.x = Math.round((g.nx + w.x - g.w0.x) / 10) * 10; g.n.y = Math.round((g.ny + w.y - g.w0.y) / 10) * 10; plMale(); }
     else { const n = plN(g.po.id), a = g.po.seite === 'a'; $('#plzieh').setAttribute('d', a ? kurve(n.x + PB(n), n.y + PH / 2, w.x, w.y) : kurve(w.x, w.y, n.x, n.y + portY(n, g.po.p))); }
   };
   const ende = e => {
-    if (!F.has(e.pointerId)) return; const p = lokal(e), w = welt(p); F.delete(e.pointerId); const h = g; if (F.size) return; g = null; if (!h || h.art === 'zoom') return;
+    if (!F.has(e.pointerId)) return; const p = lokal(e), w = welt(p); F.delete(e.pointerId); const h = g; if (h) clearTimeout(h.uhr); if (F.size) return; g = null; if (!h || h.art === 'zoom') return;
     if (e.type === 'pointercancel') { $('#plzieh').setAttribute('d', ''); return; }
-    if (h.los) { if (h.art === 'linie') { $('#plzieh').setAttribute('d', ''); const z = zielPort(w, h.po); if (z) verbinde(h.po, z); } else if (h.art === 'knoten') speichern(); return; }
+    if (h.los) { if (h.art === 'linie') { $('#plzieh').setAttribute('d', ''); const z = zielPort(w, h.po); if (z) verbinde(h.po, z); } else if (h.art === 'knoten') { speichern(); if (h.lang) { pl.zug = null; plMale(); } } return; }
+    if (h.lang) return; // gehalten, aber nicht gezogen: Kette bleibt markiert
+    if (pl.zug) { const war = h.n && pl.zug.has(h.n.id); pl.zug = null; if (!war) { plMale(); if (!h.n) return; } }
     if (pl.von) { const z = zielPort(w, pl.von); if (z && verbinde(pl.von, z)) return; pl.von = null; plMale(); if (!h.po) return; }
     if (h.po) { pl.von = h.po; pl.sel = null; plBlatt(''); return plMale(); }
     if (h.n) { pl.sel = { n: h.n.id }; plMale(); return plKnotenBlatt(h.n); }
@@ -158,16 +166,17 @@ function plKnotenBlatt(n) {
   const L = LOGIK[n.t], M = n.t === 'wenn' ? WENN : n.t === 'ist' ? UND : DANN_PLAN, o = n.t === 'out' ? n.a : n.b, sl = (k, l, v) => `<select data-q="${k}">${opt(l, v)}</select>`; let h;
   if (L) h = `<div class="zeile"><h3>${L.name} ${frage('logik', n.t, L.name)}</h3><button class="weg" data-plz aria-label="Schließen">✕</button></div><p class="grau">${L.kurz}</p>` + (L.zeit ? `<label class="feld">Dauer${sl('m', VERZ.map(m => [m, minText(m)]), n.m)}</label>` : L.zahl ? `<label class="feld">Anzahl${sl('n', [2, 3, 4, 5, 6, 8, 10].map(x => [x, x + ' Signale']), n.n)}</label>` : L.hyst ? `<div class="paar">${sl('r', raeumeMit('therm').map(r => [r, RAUM[r].name]), n.r)}</div><div class="paar"><label class="feld">An unter${sl('an', GRAD.map(g => [g, g + ' °C']), n.an)}</label><label class="feld">Aus über${sl('aus', GRAD.map(g => [g, g + ' °C']), n.aus)}</label></div>` : '');
   else h = `<div class="zeile"><h3>${n.t === 'wenn' ? 'Ereignis' : n.t === 'ist' ? 'Zustand' : 'Ausgang'}</h3><button class="weg" data-plz aria-label="Schließen">✕</button></div>` + felder(M, o, 'x') + (n.t === 'out' ? (gegen(o) ? `<label class="feld">Wenn das Signal weggeht${sl('f', [['aus', o.typ === 'fmotor' ? 'wieder schließen' : 'wieder ausschalten'], ['nichts', 'nichts tun']], n.f)}</label>` : '') + `<label class="feld">Verzögert${sl('nach', [[0, 'sofort'], ...VERZ.map(m => [m, 'nach ' + minText(m)])], n.nach || 0)}</label>` : n.t === 'wenn' ? '<button class="neben" id="pltest">Signal testen</button>' : '');
-  plBlatt(h + plSatz(n) + `<div class="paar"><button class="neben" id="plkop">Kopieren</button><button class="neben rotT" id="plweg">Löschen</button></div>${pl.P.l.some(l => l.a === n.id || l.b === n.id) ? '<button class="neben" id="plkette">Kette kopieren</button>' : ''}`);
+  plBlatt(h + plSatz(n) + `<div class="paar"><button class="neben" id="plkop">Kopieren</button><button class="neben rotT" id="plweg">Löschen</button></div>${pl.P.l.some(l => l.a === n.id || l.b === n.id) ? '<div class="paar"><button class="neben" id="plzugb">Kette verschieben</button><button class="neben" id="plkette">Kette kopieren</button></div>' : ''}`);
+  if ($('#plzugb')) $('#plzugb').onclick = () => plZug(n);
   if ($('#plkette')) $('#plkette').onclick = () => kettenFenster(n);
   const B = $('#plb'); plZeige(n);
   B.querySelectorAll('[data-p]').forEach(e => e.onchange = () => {
-    const k = e.dataset.p.split('.').pop(); merk(); if (e.type === 'time') { const [a, b] = e.value.split(':'); if (e.value) o[k] = +a * 60 + +b; n.s = {}; return geaendert(); }
+    const k = e.dataset.p.split('.').pop(); merk(); delete n.still; if (e.type === 'time') { const [a, b] = e.value.split(':'); if (e.value) o[k] = +a * 60 + +b; n.s = {}; return geaendert(); }
     if (k === 'typ') { const neu = std0(M === DANN_PLAN ? DANN : M, e.value, o.r); if (n.t === 'out') n.a = neu; else n.b = neu; } else o[k] = ['r', 'g', 'vgl', 'ort', 'tier'].includes(k) ? e.value : +e.value; n.s = {}; geaendert(); plKnotenBlatt(n);
   });
-  B.querySelectorAll('[data-q]').forEach(e => e.onchange = () => { const k = e.dataset.q; merk(); n[k] = k === 'r' || k === 'f' ? e.value : +e.value; if (L && L.hyst && n.aus <= n.an) { n.aus = Math.min(28, n.an + 2); if (n.an >= 28) n.an = 26; toast('„Aus“ muss über „An“ liegen, ich habe es angepasst'); } if (n.t !== 'merker') n.s = {}; geaendert(); plKnotenBlatt(n); });
+  B.querySelectorAll('[data-q]').forEach(e => e.onchange = () => { const k = e.dataset.q; merk(); delete n.still; n[k] = k === 'r' || k === 'f' ? e.value : +e.value; if (L && L.hyst && n.aus <= n.an) { n.aus = Math.min(28, n.an + 2); if (n.an >= 28) n.an = 26; toast('„Aus“ muss über „An“ liegen, ich habe es angepasst'); } if (n.t !== 'merker') n.s = {}; geaendert(); plKnotenBlatt(n); });
   if ($('#pltest')) $('#pltest').onclick = () => { (n.s = n.s || {}).bis = S.t + 1; if (!tempo) toast('Das Spiel steht auf Pause', 'fehler'); };
-  $('#plkop').onclick = () => { const c = JSON.parse(JSON.stringify(n)); delete c.id; delete c.s; delete c.x; delete c.y; plNeuerKnoten(c); };
+  $('#plkop').onclick = () => { const c = JSON.parse(JSON.stringify(n)); delete c.id; delete c.s; delete c.still; delete c.x; delete c.y; plNeuerKnoten(c); };
   $('#plweg').onclick = () => { merk(); pl.P.k = pl.P.k.filter(q => q !== n); pl.P.l = pl.P.l.filter(l => l.a !== n.id && l.b !== n.id); pl.sel = null; plBlatt(''); geaendert(); };
 }
 
@@ -185,7 +194,7 @@ function raumFehlt(K, von, nach) { // was braucht die Kette im neuen Raum, das e
 }
 function ketteKopieren(P, K, raum, neu) { // raum = { alter Raum: neuer Raum }, neu = eigener Plan
   const Z = neu ? planNeu('') : P, id = {}, y0 = Math.min(...K.map(n => n.y)), x0 = Math.min(...K.map(n => n.x)), dy = neu ? -y0 : Math.ceil((Math.max(...P.k.map(n => n.y)) - y0 + 108) / 10) * 10, dx = neu ? -x0 : 0;
-  const linien = P.l.filter(l => K.some(n => n.id === l.a) && K.some(n => n.id === l.b)), neue = K.map(n => { const c = JSON.parse(JSON.stringify(n)), o = knTeil(c); delete c.s; id[n.id] = c.id = Z.nid++; c.x += dx; c.y += dy; if (raum[o.r]) o.r = raum[o.r]; if (raum[o.ort]) o.ort = raum[o.ort]; return c; });
+  const linien = P.l.filter(l => K.some(n => n.id === l.a) && K.some(n => n.id === l.b)), neue = K.map(n => { const c = JSON.parse(JSON.stringify(n)), o = knTeil(c); delete c.s; delete c.still; id[n.id] = c.id = Z.nid++; c.x += dx; c.y += dy; if (raum[o.r]) o.r = raum[o.r]; if (raum[o.ort]) o.ort = raum[o.ort]; return c; });
   Z.k.push(...neue); linien.forEach(l => Z.l.push({ a: id[l.a], b: id[l.b], p: l.p })); planGeaendert(Z);
   if (neu) { const w = Object.keys(raum).filter(r => raum[r] !== r); let t = P.name; w.forEach(r => t = t.replace(RAUM[r].name, RAUM[raum[r]].name)); if (t === P.name) t = P.name.slice(0, 26) + ' ' + (w.length ? RAUM[raum[w[0]]].name : 'Kopie'); Z.name = t.slice(0, 40); }
   return Z;
