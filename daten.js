@@ -1,6 +1,6 @@
 'use strict';
 /* SmartHome 4.0 – Daten: Räume, Geräte, Bausteine, Pannen, Ziele */
-const VERSION = '1.3';
+const VERSION = '1.3.1';
 
 /* ===== HIER ANPASSEN (Standardwerte – im Spiel unter Mehr → Verwaltung änderbar) ===== */
 const CFG_STD = {
@@ -91,7 +91,7 @@ const AKT = {
   essen:        { raum: 'kueche', x: 324, dur: 15, licht: .28, still: 1, pose: 'sitzt', text: 'isst' },
   kaffeekochen: { raum: 'kueche', x: 414, dur: 10, licht: .28, text: 'kocht Kaffee von Hand' },
   kaffeetrinken:{ raum: 'kueche', x: 324, dur: 10, licht: .28, still: 1, pose: 'sitzt', text: 'trinkt Kaffee' },
-  aufraeumen:   { raum: 'wohn', x: 160, dur: 40, licht: .4, text: 'räumt auf' },
+  aufraeumen:   { raum: 'wohn', x: 160, dur: 40, licht: .4, text: 'räumt Kram weg' },
   lesen:        { raum: 'wohn', x: 134, dur: 40, licht: .45, still: 1, pose: 'sitzt', frei: 1, text: 'liest ein Buch' },
   tv:           { raum: 'wohn', x: 108, dur: 45, licht: 0, still: 1, pose: 'sitzt', frei: 1, text: 'schaut eine Serie' },
   sport:        { raum: 'wohn', x: 196, dur: 25, licht: .28, frei: 1, text: 'macht Sport' },
@@ -374,6 +374,35 @@ const ZIELE = [
   ['merker1', 'Ein Merker wird gesetzt und wieder zurückgesetzt', 80],
   ['hand0h', 'Ein Tag ohne Handgriff, trotz Haushalt', 300]
 ];
+
+const ZIELHILFE = {
+  regel1: 'Unter Regeln eine Karte mit WENN und DANN anlegen und speichern.',
+  spar1: 'Eine Regel muss etwas erledigen, bevor {n} es selbst tun muss, zum Beispiel Licht an beim Reinkommen.',
+  aus1: 'Eine Regel muss ein Licht ausschalten, nachdem {n} den Raum verlassen hat.',
+  kauf3: 'Egal was, auch Regelplätze und Bausteine zählen.',
+  spar10: 'Gezählt wird von 4 Uhr bis 4 Uhr. Den Stand siehst du auf der Hausseite unter „gespart“.',
+  morgen: 'Zwischen 5 und 10 Uhr darf {n} keinen Lichtschalter drücken. Andere Handgriffe sind erlaubt.',
+  rollo1: 'Ein Rollomotor muss das Rollo schon richtig gestellt haben, bevor {n} ins Zimmer kommt.',
+  kaffee1: 'Die Maschine muss per Regel gebrüht haben, und der Kaffee darf höchstens 90 Minuten alt sein.',
+  pannen5: 'Es zählen verschiedene Pannen. Welche du hast, steht im Pannen-Album.',
+  frei6: 'Montag bis Freitag. Freizeit sind Lesen, Serie, Gitarre, Sport und Pflanzen.',
+  hand3: 'Gezählt wird von 4 Uhr bis 4 Uhr. Im Protokoll unter „Von Hand“ siehst du, was noch fehlt.',
+  hand0: 'Ein Tag von 4 Uhr bis 4 Uhr, an dem unter „Von Hand“ nichts dazukommt.',
+  keller: 'Den Waschkeller gibt es im Shop.',
+  melde1: 'Durchsage oder blinkende Lampe muss melden, dass Waschmaschine oder Trockner fertig ist. {n} muss wach und zu Hause sein.',
+  robo1: 'Eine Regel startet den Saugroboter, und er saugt eine ganze Runde, wenn sich genug Staub gesammelt hat.',
+  frisch3: 'Dreimal waschen, trocknen und falten, ohne dass nasse Wäsche länger als 4 Stunden liegen bleibt.',
+  muell4: 'Viermal nacheinander muss am Abholtag um 6:30 Uhr die richtige Tonne draußen stehen.',
+  nacht1: 'Zählt nur, wenn {n} nachts wegen der Blase aufwacht und der Flur dann per Regel beleuchtet ist. Ein Kaffee am Abend hilft nach.',
+  warm1: 'Draußen unter 15 °C, und eine Regel hat die Heizung so gestellt, dass der Raum passt, wenn {n} kommt.',
+  luft3: 'In einem Raum mit Thermostat lüften, während die Heizung heruntergestellt ist. Dreimal nacheinander.',
+  film: '30 Minuten Serie am Stück: draußen dunkel, Rollo im Wohnzimmer unten, Lampe dort auf 10 oder 40 %.',
+  szene1: 'Unter Regeln eine Szene anlegen. Szenen gibt es im Shop.',
+  plan1: 'Einen Schaltplan mit mindestens einer Linie und einem Ausgang einschalten.',
+  plan5: 'Fünf verbundene Logikbausteine in einem Plan, der eingeschaltet wird.',
+  merker1: 'Ein Merker muss über S angehen und später über R wieder ausgehen.',
+  hand0h: 'Ein Tag ohne Handgriff, an dem {n} trotzdem etwas im Haushalt erledigt, zum Beispiel Wäsche oder Geschirr. Der Keller muss da sein.'
+};
 
 const HAARE = [['kurz', 'Kurz'], ['locken', 'Locken'], ['lang', 'Lang'], ['dutt', 'Dutt'], ['glatze', 'Glatze']];
 const HAARFARBEN = ['#3b2a22', '#6b4429', '#a8683a', '#d9ae6a', '#b7482f', '#8f8a86', '#4d6b78'];

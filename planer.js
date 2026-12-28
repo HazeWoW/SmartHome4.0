@@ -2,7 +2,7 @@
 /* SmartHome 4.0 – Schaltplan: Oberfläche */
 let pl = null;
 const DANN_PLAN = Object.fromEntries(Object.entries(DANN).filter(([k]) => k !== 'warten'));
-const kuerze = (t, n) => { const z = []; let a = ''; t.split(' ').forEach(w => { if ((a + ' ' + w).trim().length > n && a) { z.push(a); a = w; } else a = (a + ' ' + w).trim(); }); z.push(a); if (z.length > 2) { z.length = 2; z[1] = z[1].slice(0, n - 1) + '…'; } return z.map(x => x.length > n + 2 ? x.slice(0, n) + '…' : x); };
+const kuerze = (t, n) => { t = t.replace(/ (°C|%|Uhr|Min)/g, '\u00a0$1'); const z = []; let a = ''; t.split(' ').forEach(w => { if ((a + ' ' + w).trim().length > n && a) { z.push(a); a = w; } else a = (a + ' ' + w).trim(); }); z.push(a); if (z.length > 2) { z.length = 2; z[1] = z[1].slice(0, n - 1) + '…'; } return z.map(x => x.length > n + 2 ? x.slice(0, n) + '…' : x); };
 const minText = m => m < 60 ? m + ' Min' : m / 60 + ' Std';
 const plN = id => pl.P.k.find(n => n.id === id);
 const portY = (n, i) => planPorts(n).length > 1 ? 17 + i * 26 : PH / 2;
@@ -21,8 +21,10 @@ function planListeBinden(n, p) {
   $('#pbsp').onclick = () => { const P = planBeispiel(); P ? dazu(P) : toast('Dafür braucht ein Raum smarte Lampe und Melder', 'fehler'); };
   document.querySelectorAll('[data-pan]').forEach(e => e.onchange = () => { planSchalten(S.plaene.find(P => P.id == e.dataset.pan), e.checked); speichern(); neuMalen(); });
   document.querySelectorAll('[data-pauf]').forEach(e => e.onclick = () => plAuf(+e.dataset.pauf));
-  document.querySelectorAll('[data-pweg]').forEach(e => e.onclick = () => sicher(e, 'Wirklich löschen?', () => { S.plaene = S.plaene.filter(P => P.id != e.dataset.pweg); speichern(); neuMalen(); }));
-  document.querySelectorAll('[data-alsplan]').forEach(e => e.onclick = () => { if (n >= p) return toast('Dafür brauchst du einen freien Regelplatz', 'fehler'); const R = S.regeln.find(q => q.id == e.dataset.alsplan), war = R.an, P = planAusRegel(R); R.an = false; S.plaene.push(P); if (war) planSchalten(P, true); speichern(); plAuf(P.id); toast('Kopie angelegt, die Karte ist jetzt aus'); });
+  document.querySelectorAll('[data-pweg]').forEach(e => e.onclick = () => sicher(e, 'Wirklich löschen?', () => { const weg = S.plaene.find(P => P.id == e.dataset.pweg); if (weg && weg.an) planSchalten(weg, false); S.plaene = S.plaene.filter(P => P.id != e.dataset.pweg); speichern(); neuMalen(); }));
+  document.querySelectorAll('[data-alsplan]').forEach(e => e.onclick = () => { if (n >= p) return toast('Dafür brauchst du einen freien Regelplatz', 'fehler'); const R = S.regeln.find(q => q.id == e.dataset.alsplan), los = mitAus => { const war = R.an, P = planAusRegel(R, mitAus); R.an = false; S.plaene.push(P); if (war) planSchalten(P, true); speichern(); plAuf(P.id); toast('Kopie angelegt, die Karte ist jetzt aus'); };
+    const an = R.dann.find(a => gegen(a)); if (!an || !alsZustand(R.wenn)) return los(false);
+    blatt = true; $('#dialog').innerHTML = `<div class="dbox"><h2>Wieder ausschalten?</h2><p>„${esc(dannText(an))}“ schaltet deine Karte nur ein. Soll der Schaltplan auch wieder ausschalten, wenn der Grund weg ist?</p><button class="haupt" id="dja">Ja${S.hat.g_aus ? ', nach 10 Minuten' : ', sofort'}</button><button class="neben" id="dnein">Nein, bleibt an</button></div>`; $('#dialog').hidden = false; $('#dja').onclick = () => { zu(); los(true); }; $('#dnein').onclick = () => { zu(); los(false); }; });
 }
 
 /* ---------- Editor ---------- */
@@ -30,14 +32,14 @@ function plAuf(id) {
   const P = S.plaene.find(p => p.id === id); pl = { P, z: 1, x: 0, y: 0, sel: null, von: null, undo: [], live: 0, tab: 'ein' };
   $('#planer').hidden = false;
   $('#planer').innerHTML = `<div id="plk"><button id="plzu">Zurück</button><input id="pln" maxlength="40" value="${esc(P.name)}" aria-label="Name des Schaltplans"><label class="schalter"><input type="checkbox" id="plan_an" aria-label="Schaltplan aktiv"><i></i></label></div>
-    <div id="plw"><button id="plneu" class="stark">+ Baustein</button><button id="plord">Ordnen</button><button id="plfit">Einpassen</button><button id="plund" aria-label="Letzten Schritt zurücknehmen">↶</button><button id="pltempo"></button></div>
-    <div id="plm"><svg id="pls" aria-label="Schaltplan"><defs><pattern id="plr" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#3a3f44"/></pattern></defs><rect id="plbg" width="100%" height="100%" fill="url(#plr)"/><g id="plg"></g></svg><p id="plst"></p><div id="plb" hidden></div></div>`;
+    <div id="plw"><button id="plneu" class="stark">+ Baustein</button><button id="plord">Ordnen</button><button id="plfit">Einpassen</button><button id="plund" aria-label="Letzten Schritt zurücknehmen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2"/></svg></button><button id="pltempo"></button></div>
+    <div id="plm"><svg id="pls" aria-label="Schaltplan"><defs><pattern id="plr" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#3a3f44"/></pattern></defs><rect id="plbg" width="100%" height="100%" fill="url(#plr)"/><g id="plg"></g></svg><p id="plst"></p><div id="plkt"></div><div id="plb" hidden></div></div>`;
   $('#plzu').onclick = () => { plZu(); };
   $('#pln').onchange = e => { P.name = e.target.value.trim() || 'Schaltplan'; e.target.value = P.name; speichern(); };
   $('#plan_an').onchange = e => { planSchalten(P, e.target.checked); speichern(); plStatus(); };
   $('#plneu').onclick = () => { pl.sel = null; pl.von = null; plPalette(); };
   $('#plord').onclick = () => { merk(); planOrdnen(P); plMale(); plFit(); };
-  $('#plfit').onclick = () => plFit(.3); $('#plund').onclick = () => { const u = pl.undo.pop(); if (!u) return; const o = JSON.parse(u); P.k = o.k; P.l = o.l; P.nid = o.nid; planGeaendert(P); pl.sel = pl.von = null; plBlatt(''); plMale(); speichern(); };
+  $('#plfit').onclick = () => plFit(.3); $('#plund').onclick = () => { const u = pl.undo.pop(); if (!u) return; const o = JSON.parse(u); P.k = o.k; P.l = o.l; P.nid = o.nid; planGeaendert(P); P.abgleich = 1; pl.sel = pl.von = null; plBlatt(''); plMale(); speichern(); };
   $('#pltempo').onclick = () => { setTempo({ 0: 1, 1: 3, 3: 10, 10: 0 }[tempo]); plStatus(); };
   plGesten(); plMale(); plFit(); if (!P.k.length) plPalette();
 }
@@ -46,14 +48,14 @@ function plZu(still) {
   if (!P.k.length) S.plaene = S.plaene.filter(q => q !== P); speichern(); if (!still) neuMalen();
 }
 function merk() { const P = pl.P; pl.undo.push(JSON.stringify({ k: P.k, l: P.l, nid: P.nid })); if (pl.undo.length > 30) pl.undo.shift(); }
-function geaendert() { planGeaendert(pl.P); plMale(); speichern(); }
+function geaendert() { planGeaendert(pl.P); pl.P.abgleich = 1; plMale(); speichern(); }
 function plStatus() {
-  const P = pl.P; $('#plan_an').checked = P.an; $('#pltempo').textContent = tempo ? tempo + '×' : 'Pause'; $('#plund').disabled = !pl.undo.length;
-  $('#plst').innerHTML = pl.von ? 'Jetzt den Punkt am anderen Baustein antippen' : P.sicherung ? '<b class="nein">Sicherung ausgelöst:</b> Der Plan hat sich selbst dauernd geschaltet' : P.an ? '<b class="ja">Läuft</b> · ' + uhr(S.t) + ' Uhr' : '<b class="gold">Probelauf:</b> zeigt Signale, schaltet nichts · ' + uhr(S.t) + ' Uhr';
+  const P = pl.P; $('#plan_an').checked = P.an; $('#pltempo').textContent = tempo ? tempo + '×' : '▶ Weiter'; $('#plund').disabled = !pl.undo.length;
+  $('#plst').innerHTML = pl.von ? 'Jetzt den Punkt am anderen Baustein antippen' : P.sicherung ? '<b class="nein">Sicherung ausgelöst:</b> Der Plan hat sich selbst dauernd geschaltet' : !tempo ? '<b class="gold">Spiel pausiert</b> · ' + uhr(S.t) + ' Uhr' : P.an ? '<b class="ja">Läuft</b> · ' + uhr(S.t) + ' Uhr' : '<b class="gold">Probelauf:</b> zeigt Signale, schaltet nichts · ' + uhr(S.t) + ' Uhr';
 }
 function plLage() { $('#plg').setAttribute('transform', `translate(${pl.x} ${pl.y}) scale(${pl.z})`); const q = $('#plr'); q.setAttribute('patternTransform', `translate(${pl.x} ${pl.y}) scale(${pl.z})`); }
 function plFrei() { // sichtbare Fläche neben bzw. über dem Blatt
-  const r = $('#pls').getBoundingClientRect(), b = $('#plb').getBoundingClientRect(), da = !$('#plb').hidden, quer = da && b.width < r.width - 10; return { width: quer ? r.width - b.width : r.width, height: da && !quer ? r.height - b.height : r.height };
+  const r = $('#pls').getBoundingClientRect(), b = $('#plb').getBoundingClientRect(), da = !$('#plb').hidden, quer = da && b.width < r.width - 10; return { width: quer ? r.width - b.width : r.width, height: da && !quer ? r.height - b.height : r.height - ($('#plkt').hidden || quer ? 0 : $('#plkt').offsetHeight) };
 }
 function plZeige(n) { // Baustein ins Sichtfeld schieben
   const f = plFrei(), x = pl.x + n.x * pl.z, y = pl.y + n.y * pl.z, w = PB(n) * pl.z, h = PH * pl.z; if (x < 14) pl.x += 14 - x; else if (x + w > f.width - 14) pl.x -= x + w - f.width + 14; if (y < 44) pl.y += 44 - y; else if (y + h > f.height - 12) pl.y -= y + h - f.height + 12; plLage();
@@ -65,19 +67,28 @@ function plFit(min = .72) {
 }
 const kurve = (x1, y1, x2, y2) => { const d = x2 > x1 + 20 ? Math.max(28, (x2 - x1) / 2) : 70; return `M${x1} ${y1}C${x1 + d} ${y1} ${x2 - d} ${y2} ${x2} ${y2}`; };
 function plMale() {
-  const P = pl.P, sel = pl.sel, von = pl.von; let h = '';
+  const P = pl.P, sel = pl.sel, von = pl.von; let h = ''; pl.hin = planHinweise(P); const warn = {}; pl.hin.forEach(x => warn[x.id] = 1);
   P.l.forEach((l, i) => { const a = plN(l.a), b = plN(l.b); if (!a || !b) return; const d = kurve(a.x + PB(a), a.y + PH / 2, b.x, b.y + portY(b, l.p)); h += `<path class="pli ${sel && sel.l === i ? 'sel' : ''}" data-von="${l.a}" d="${d}"/><path class="plh" data-l="${i}" d="${d}"/>`; });
   h += '<path id="plzieh" class="pli zieh" d=""/>';
   P.k.forEach(n => {
     const w = PB(n), L = LOGIK[n.t], art = L ? 'log' : n.t === 'out' ? 'aus' : 'ein', fehlt = n.t !== 'wenn' && n.t !== 'ist' && !(L && L.hyst) && !P.l.some(l => l.b === n.id);
     h += `<g class="plk ${art} ${sel && sel.n === n.id ? 'sel' : ''}" data-n="${n.id}" transform="translate(${n.x} ${n.y})"><rect width="${w}" height="${PH}" rx="11"/>`;
     if (L) h += `<text x="${w / 2}" y="18" class="t1" text-anchor="middle">${esc(L.name)}</text><text x="${w / 2}" y="43" class="t3" text-anchor="middle" data-w="${n.id}">${esc(plWertText(n))}</text>`;
-    else { const z = kuerze(knText(n), 21); h += `<text x="14" y="15" class="t0">${n.t === 'wenn' ? 'EREIGNIS' : n.t === 'ist' ? 'ZUSTAND' : 'AUSGANG' + (n.nach ? ' · nach ' + minText(n.nach) : '')}</text>` + z.map((q, i) => `<text x="14" y="${(z.length > 1 ? 31 : 38) + i * 16}" class="t2">${esc(q)}</text>`).join(''); }
+    else { const z = kuerze(knText(n), 19); h += `<text x="14" y="15" class="t0">${n.t === 'wenn' ? 'EREIGNIS' : n.t === 'ist' ? 'ZUSTAND' : (n.nach ? 'nach ' + minText(n.nach) : 'AUSGANG') + (gegen(n.a) ? n.f === 'nichts' ? ' · bleibt an' : ' · geht mit aus' : '')}</text>` + z.map((q, i) => `<text x="14" y="${(z.length > 1 ? 31 : 38) + i * 16}" class="t2">${esc(q)}</text>`).join(''); }
     planPorts(n).forEach((q, i) => { h += `<circle class="po ${fehlt ? 'leer' : ''} ${von && von.seite === 'e' && von.id === n.id && von.p === i ? 'sel' : ''}" cx="0" cy="${portY(n, i)}" r="7"/>${q ? `<text x="13" y="${portY(n, i) + 4}" class="t0">${q}</text>` : ''}`; });
-    if (n.t !== 'out') h += (L && L.neg ? `<circle class="neg" cx="${w}" cy="${PH / 2}" r="11"/>` : '') + `<circle class="po ${von && von.seite === 'a' && von.id === n.id ? 'sel' : ''}" cx="${w}" cy="${PH / 2}" r="7"/>`; h += '</g>';
+    if (n.t !== 'out') h += (L && L.neg ? `<circle class="neg" cx="${w}" cy="${PH / 2}" r="11"/>` : '') + `<circle class="po ${von && von.seite === 'a' && von.id === n.id ? 'sel' : ''}" cx="${w}" cy="${PH / 2}" r="7"/>`; if (warn[n.id]) h += `<circle cx="${w - 8}" cy="2" r="9" class="wa"/><text x="${w - 8}" y="6.500" class="wat" text-anchor="middle">!</text>`; h += '</g>';
   });
-  $('#plg').innerHTML = h; pl.live = 0; plStatus(); plLicht();
+  $('#plg').innerHTML = h; plKlartext(); pl.live = 0; plStatus(); plLicht();
 }
+function plKlartext() { // Leiste unten: was macht der Plan?
+  const P = pl.P, outs = P.k.filter(n => n.t === 'out').sort((a, b) => a.y - b.y), e = $('#plkt'), n = pl.hin.length; e.hidden = !P.k.length;
+  let zu0 = false; try { zu0 = localStorage.getItem('smarthome40_klartext') === 'zu'; } catch (x) { }
+  e.className = zu0 ? 'zu' : ''; const t = e.scrollTop;
+  e.innerHTML = `<button id="plktb"><b>Klartext</b>${n ? `<em>${n} ${n === 1 ? 'Hinweis' : 'Hinweise'}</em>` : ''}<i>${zu0 ? 'zeigen' : 'einklappen'}</i></button>` + (zu0 ? '' : (outs.length ? outs.map(o => `<button class="sa" data-hn="${o.id}">${esc(planAusgangSatz(P, o))}</button>`).join('') : '<p>Noch kein Ausgang. Der Plan bewirkt bisher nichts.</p>') + pl.hin.map(h => `<button class="hin" data-hn="${h.id}">⚠️ ${esc(h.t)}</button>`).join(''));
+  e.scrollTop = t; $('#plktb').onclick = () => { try { localStorage.setItem('smarthome40_klartext', zu0 ? 'auf' : 'zu'); } catch (x) { } plKlartext(); plFit(); };
+  e.querySelectorAll('[data-hn]').forEach(b => b.onclick = () => { const k = plN(+b.dataset.hn); if (!k) return; pl.von = null; pl.sel = { n: k.id }; plMale(); plKnotenBlatt(k); });
+}
+function plSatz(n) { const w = pl.hin.filter(h => h.id === n.id).map(h => `<p class="hinweis">⚠️ ${esc(h.t)}</p>`).join(''); return `<p class="satz">${esc(n.t === 'out' ? planAusgangSatz(pl.P, n) : 'Signal an, wenn ' + planSatz(pl.P, n, false, null) + '.')}</p>` + w; }
 function plWertText(n) { const L = LOGIK[n.t], s = n.s || {}; return L.zeit ? L.z + ' ' + minText(n.m) : L.zahl ? (s.c || 0) + ' / ' + n.n : L.hyst ? n.an + '° / ' + n.aus + '°' : L.z; }
 function plLicht() { const an = {}; pl.P.k.forEach(n => an[n.id] = !!(n.s && n.s.o)); $('#plg').querySelectorAll('[data-von]').forEach(e => e.classList.toggle('an', !!an[e.dataset.von])); $('#plg').querySelectorAll('[data-n]').forEach(e => e.classList.toggle('an', !!an[e.dataset.n])); $('#plg').querySelectorAll('[data-w]').forEach(e => { const n = plN(+e.dataset.w); if (n && LOGIK[n.t].zahl) e.textContent = plWertText(n); }); }
 function plLive(t) { if (!pl || t - pl.live < 120) return; pl.live = t; plLicht(); plStatus(); }
@@ -120,12 +131,15 @@ function plGesten() {
 }
 
 /* ---------- Unteres Blatt ---------- */
-function plBlatt(h) { const b = $('#plb'); b.hidden = !h; b.innerHTML = h; b.querySelectorAll('[data-plz]').forEach(x => x.onclick = () => { pl.sel = null; plBlatt(''); plMale(); if (pl.frisch) { pl.frisch = 0; plFit(); } }); }
+function plBlatt(h) { const b = $('#plb'); $('#plkt').style.visibility = h ? 'hidden' : ''; b.hidden = !h; b.innerHTML = h; b.querySelectorAll('[data-plz]').forEach(x => x.onclick = () => { pl.sel = null; plBlatt(''); plMale(); if (pl.frisch) { pl.frisch = 0; plFit(); } }); }
 function plNeuerKnoten(o) {
   merk(); const r = $('#pls').getBoundingClientRect(), P = pl.P; let x = Math.round(((r.width / 2 - pl.x) / pl.z - 70) / 10) * 10, y = Math.round(((r.height * .3 - pl.y) / pl.z) / 10) * 10;
   if (P.k.length) { const art = LOGIK[o.t] ? 1 : o.t === 'out' ? 2 : 0, g = P.k.filter(n => (LOGIK[n.t] ? 1 : n.t === 'out' ? 2 : 0) === art); if (g.length) { const u = g.reduce((a, b) => b.y > a.y ? b : a); x = u.x; y = u.y + 78; } else { const x0 = Math.min(...P.k.map(n => n.x)), x1 = Math.max(...P.k.map(n => n.x + PB(n))); y = Math.min(...P.k.map(n => n.y)); x = art === 0 ? x0 - 214 : x1 + 90; } }
   while (P.k.some(n => Math.abs(n.x - x) < 100 && Math.abs(n.y - y) < 64)) y += 78;
   const n = planKnoten(P, Object.assign({ x, y }, o)); pl.sel = { n: n.id }; pl.frisch = 1; geaendert(); plKnotenBlatt(n);
+}
+function plRaum(M, o) { // neuer Baustein übernimmt den Raum, an dem gerade gearbeitet wird
+  const w = [...pl.P.k].reverse().map(n => (n.a || n.b || n).r).find(Boolean), d = M[o.typ]; if (w && o.r && (d.raum ? raeumeMit(d.raum) : WARM).includes(w)) o.r = w; return o;
 }
 function plPalette() {
   const t = pl.tab, zeile = (d, name, text, zu) => `<button class="plz" ${d} ${zu ? 'disabled' : ''}><b>${esc(name)}</b><span>${esc(text)}</span>${zu ? `<em>${esc(zu)}</em>` : ''}</button>`; let h = '';
@@ -136,7 +150,7 @@ function plPalette() {
   $('#plb').scrollTop = 0; $('#plb').querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { pl.tab = b.dataset.tab; plPalette(); });
   $('#plb').querySelectorAll('[data-neu]').forEach(b => b.onclick = () => {
     const [k, typ] = b.dataset.neu.split('.');
-    if (k === 'wenn') plNeuerKnoten({ t: 'wenn', b: std0(WENN, typ) }); else if (k === 'ist') plNeuerKnoten({ t: 'ist', b: std0(UND, typ) }); else if (k === 'out') plNeuerKnoten({ t: 'out', a: std0(DANN, typ), f: 'aus', nach: 0 });
+    if (k === 'wenn') plNeuerKnoten({ t: 'wenn', b: plRaum(WENN, std0(WENN, typ)) }); else if (k === 'ist') plNeuerKnoten({ t: 'ist', b: plRaum(UND, std0(UND, typ)) }); else if (k === 'out') plNeuerKnoten({ t: 'out', a: plRaum(DANN, std0(DANN, typ)), f: 'aus', nach: 0 });
     else plNeuerKnoten(Object.assign({ t: k }, LOGIK[k].zeit ? { m: 5 } : LOGIK[k].zahl ? { n: 3 } : LOGIK[k].hyst ? { r: raeumeMit('therm')[0], an: 18, aus: 21 } : {}));
   });
 }
@@ -144,7 +158,7 @@ function plKnotenBlatt(n) {
   const L = LOGIK[n.t], M = n.t === 'wenn' ? WENN : n.t === 'ist' ? UND : DANN_PLAN, o = n.t === 'out' ? n.a : n.b, sl = (k, l, v) => `<select data-q="${k}">${opt(l, v)}</select>`; let h;
   if (L) h = `<div class="zeile"><h3>${L.name} ${frage('logik', n.t, L.name)}</h3><button class="weg" data-plz aria-label="Schließen">✕</button></div><p class="grau">${L.kurz}</p>` + (L.zeit ? `<label class="feld">Dauer${sl('m', VERZ.map(m => [m, minText(m)]), n.m)}</label>` : L.zahl ? `<label class="feld">Anzahl${sl('n', [2, 3, 4, 5, 6, 8, 10].map(x => [x, x + ' Signale']), n.n)}</label>` : L.hyst ? `<div class="paar">${sl('r', raeumeMit('therm').map(r => [r, RAUM[r].name]), n.r)}</div><div class="paar"><label class="feld">An unter${sl('an', GRAD.map(g => [g, g + ' °C']), n.an)}</label><label class="feld">Aus über${sl('aus', GRAD.map(g => [g, g + ' °C']), n.aus)}</label></div>` : '');
   else h = `<div class="zeile"><h3>${n.t === 'wenn' ? 'Ereignis' : n.t === 'ist' ? 'Zustand' : 'Ausgang'}</h3><button class="weg" data-plz aria-label="Schließen">✕</button></div>` + felder(M, o, 'x') + (n.t === 'out' ? (gegen(o) ? `<label class="feld">Wenn das Signal weggeht${sl('f', [['aus', 'wieder ausschalten'], ['nichts', 'nichts tun']], n.f)}</label>` : '') + `<label class="feld">Verzögert${sl('nach', [[0, 'sofort'], ...VERZ.map(m => [m, 'nach ' + minText(m)])], n.nach || 0)}</label>` : n.t === 'wenn' ? '<button class="neben" id="pltest">Signal testen</button>' : '');
-  plBlatt(h + `<div class="paar"><button class="neben" id="plkop">Kopieren</button><button class="neben rotT" id="plweg">Löschen</button></div>`);
+  plBlatt(h + plSatz(n) + `<div class="paar"><button class="neben" id="plkop">Kopieren</button><button class="neben rotT" id="plweg">Löschen</button></div>`);
   const B = $('#plb'); plZeige(n);
   B.querySelectorAll('[data-p]').forEach(e => e.onchange = () => {
     const k = e.dataset.p.split('.').pop(); merk(); if (e.type === 'time') { const [a, b] = e.value.split(':'); if (e.value) o[k] = +a * 60 + +b; n.s = {}; return geaendert(); }

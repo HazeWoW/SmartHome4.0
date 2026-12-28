@@ -317,7 +317,7 @@ function naechstes() {
   const fz = fensterPlan(false); if (fz) return P.push(...fz);
   const hp = hausarbeit(m, T, werktag() && m >= 540 && m < 960); if (hp) return P.push(...hp);
   if (werktag() && m >= 540 && m < 960) return P.push(mach('arbeiten', { dur: Math.min(55, Math.max(10, 965 - m)) }));
-  if (m >= 960 && !T.haus) { T.haus = 1; return P.push(mach('aufraeumen')); }
+  if (m >= 960 && !T.haus) { T.haus = 1; return P.push(mach('aufraeumen', T.robo ? { dur: 15 } : {})); }
   if (f.bart && f.bartL > .95) return P.push(mach('rasieren'));
   if (f.haar !== 'glatze' && f.haarL > .97) return P.push(mach('haare'));
   let frei = ['lesen', 'tv', 'gitarre', 'lesen', 'pflanzen'];
@@ -465,7 +465,7 @@ function taetig(s, dt, weg) {
   if (s.id === 'rasieren') f.bartL = 0;
   if (s.id === 'haare') f.haarL = .12;
   const m = tagMin(); if (s.id === 'essen' && m > 1080) b.blase = clamp(b.blase - 10, 0, 100);
-  if (A.frei && m > 1170 && !S.tag.tee && Math.random() < .5) { S.tag.tee = 1; b.blase = clamp(b.blase - 28, 0, 100); }
+  if (A.frei && m > 1170 && !S.tag.tee && Math.random() < .5) { S.tag.tee = 1; f.tee = 28; }
 }
 function schlaf(s, dt) {
   const f = S.f, b = f.b, m = tagMin(), L = S.lampe.schlaf;
@@ -667,7 +667,7 @@ function tickHaus(dt, quer) {
     const e = S.t - R.t; H.staub = clamp(H.staub - dt * .85, 0, 100); bewegung(roboOrt().raum, 'robo');
     if (sl && panne('robonacht')) b.energie = clamp(b.energie - 6, 0, 100);
     if (R.socke && e > 14) { R.st = 'klemmt'; R.x = roboOrt().x; panne('socke'); }
-    else if (e >= DAUER.robo) { R.st = 'dock'; if (R.by === 'auto' && R.vor >= 15) { gespart(35, 12, 'Staub gesaugt'); ziel('robo1'); } }
+    else if (e >= DAUER.robo) { R.st = 'dock'; S.tag.robo = 1; if (R.by === 'auto' && R.vor >= 15) { gespart(35, 12, 'Staub gesaugt'); ziel('robo1'); } }
   }
   RAEUME.forEach(r => { const B = S.lampe[r].blink; if (!B) return; if (S.t > B.bis) S.lampe[r].blink = null; else if (raumVon() === r && !sl) { gehoert(B.th); S.lampe[r].blink = null; if (B.th.length) hooks.sage(themaText(B.th)); } });
   if (S.warte.length) { const da = S.warte.filter(x => x.t <= S.t); if (da.length) { S.warte = S.warte.filter(x => x.t > S.t); da.forEach(x => { if (x.pl) return planSpaet(x); const Q = (x.sz ? S.szenen : S.regeln).find(q => q.id === x.id); if (Q && (x.sz || Q.an)) { log('regel', (x.sz ? 'Szene ' + szName(Q.id) : regelName(Q)) + ' – weiter nach dem Warten'); tiefe = Math.min(4, (x.tief || 0) + (x.sz ? 1 : 0)); try { aktionen(Q, x.ab, x.by, x.th); } finally { tiefe = 0; } } }); } }
@@ -704,6 +704,7 @@ function tick(dt) {
   b.satt = clamp(b.satt - c.rSatt * st * (sl ? .5 : 1), 0, 100);
   b.hygiene = clamp(b.hygiene - c.rHygiene * st, 0, 100);
   b.blase = clamp(b.blase - c.rBlase * st * (sl ? .75 : 1), 0, 100);
+  if (f.tee > 0) { const q = Math.min(f.tee, dt * .47); f.tee -= q; b.blase = clamp(b.blase - q, 0, 100); } // Abendtee wirkt nach und nach
   const mittel = (b.energie + b.satt + b.hygiene + b.blase) / 4; b.laune = clamp(b.laune + (mittel - b.laune) * .04 * st, 0, 100);
   f.haarL = clamp(f.haarL + st / 24 / c.haarTage, 0, 1); f.bartL = clamp(f.bartL + st / 24 / c.bartTage, 0, 1);
   if (b.blase <= 0) { if (panne('zuspaet')) { b.hygiene = clamp(b.hygiene - 35, 0, 100); } b.blase = 100; }

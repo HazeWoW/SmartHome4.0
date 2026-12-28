@@ -216,7 +216,8 @@ function figur(c, x, y, o) { // y = Boden
   else if (['zaehne', 'rasieren', 'haare'].includes(o.act)) { arm([7, s + 7], [8, s - 5 + Math.sin(S.t * 12) * 1.5], sh); }
   else if (['kochen', 'fruehstueck', 'kaffeekochen', 'spuelen', 'einraeumen', 'ausraeumen', 'waschladen', 'umladen', 'falten', 'schauen', 'befreien'].includes(o.act)) arm([6, s + 10], [12 + Math.sin(S.t * 6) * 2, s + 11], sh);
   else if (o.act === 'pflanzen') { arm([6, s + 10], [11, s + 9], sh); rr(c, 9, s + 4, 9, 7, 2, '#54788a'); linie(c, [[17, s + 6], [22, s + 2]], 2, '#54788a'); }
-  else if (o.act === 'aufraeumen' || o.act === 'saugen') { arm([6, s + 11], [11 + Math.sin(S.t * 5) * 3, s + 14], sh); linie(c, [[11 + Math.sin(S.t * 5) * 3, s + 6], [14 + Math.sin(S.t * 5) * 6, -3]], 1.8, '#a5714a'); rr(c, 9 + Math.sin(S.t * 5) * 6, -5, 11, 4, 1, '#d8ad5c'); }
+  else if (o.act === 'aufraeumen') { const k = Math.sin(S.t * 3) * 2; arm([6, s + 10], [12, s + 11 + k], sh); rr(c, 8, s + 2 + k, 15, 11, 1.5, '#c79a6a'); rr(c, 8, s + 1 + k, 15, 3, 1, '#a8784c'); kreis(c, 13, s + 1 + k, 2.6, '#7f9a78'); rr(c, 17, s - 3 + k, 3, 5, .6, '#b8573a'); }
+  else if (o.act === 'saugen') { arm([6, s + 11], [11 + Math.sin(S.t * 5) * 3, s + 14], sh); linie(c, [[11 + Math.sin(S.t * 5) * 3, s + 6], [14 + Math.sin(S.t * 5) * 6, -3]], 1.8, '#a5714a'); rr(c, 9 + Math.sin(S.t * 5) * 6, -5, 11, 4, 1, '#d8ad5c'); }
   else if (o.act === 'sport') { const k = Math.sin(S.t * 6); arm([8, s + 8], [9, s + 4 - k * 11], sh); rr(c, 3, s + 1 - k * 11, 13, 3, 1, '#44484c'); rr(c, 1.5, s - 2 - k * 11, 4, 9, 1.5, '#2e3236'); rr(c, 13.5, s - 2 - k * 11, 4, 9, 1.5, '#2e3236'); }
   else if (!sitzt) arm([3 + ph * 5, s + 12], [4 + ph * 9, s + 20], sh); else arm([5, s + 12], [10, s + 17], sh);
   c.restore();
@@ -230,7 +231,7 @@ function zeichneFigur(c) {
   if (id === 'arbeiten') { rr(c, x - 9, y - 21, 17, 4, 2, '#b8573a'); rr(c, x - 11, y - 42, 4, 24, 2, '#b8573a'); c.fillStyle = '#5a4a42'; c.fillRect(x - 1, y - 17, 2.5, 13); rr(c, x - 8, y - 5, 16, 3, 1.5, '#5a4a42'); }
   figur(c, x, y - 2, { dir, pose, hoehe, geht: f.plan[0] && f.plan[0].k === 'geh' ? S.t : 0, outfit: id === 'dusche' ? 'tuch' : f.outfit, act: id || (f.plan[0] && f.plan[0].k === 'kurbel' ? 'kochen' : ''), wedel: f.wedel });
 }
-const BLASE = { klo: '🚽', schlafen: '💤', dusche: '🚿', lesen: '📖', tv: '📺', gitarre: '🎵', sport: '💪', arbeiten: '💻', kochen: '🍲', essen: '🍽️', kaffeetrinken: '☕', haare: '✂️', rasieren: '🪒', aufraeumen: '🧹', pflanzen: '💧', waschladen: '🧺', umladen: '🧺', falten: '👕', schauen: '👀', spuelen: '🧽', einraeumen: '🍽️', ausraeumen: '🍽️', saugen: '🧹', befreien: '🧦' };
+const BLASE = { klo: '🚽', schlafen: '💤', dusche: '🚿', lesen: '📖', tv: '📺', gitarre: '🎵', sport: '💪', arbeiten: '💻', kochen: '🍲', essen: '🍽️', kaffeetrinken: '☕', haare: '✂️', rasieren: '🪒', aufraeumen: '📦', pflanzen: '💧', waschladen: '🧺', umladen: '🧺', falten: '👕', schauen: '👀', spuelen: '🧽', einraeumen: '🍽️', ausraeumen: '🍽️', saugen: '🧹', befreien: '🧦' };
 function blase(c) {
   if (draussen()) return; const f = S.f, s = f.plan[0]; let e = '';
   if (f.wedel) e = '❗'; else if (s && s.k === 'schalt') e = '💡'; else if (s && (s.k === 'kurbel' || s.k === 'fenster')) e = '🪟'; else if (s && s.k === 'dreh') e = '🌡️'; else if (f.b.blase < 18 && aktId() !== 'klo') e = '🚽'; else if (f.b.satt < 15) e = '🍔'; else if (!schlaeft() && S.temp[raumVon()] < 16) e = '🥶'; else if (!schlaeft() && S.temp[raumVon()] > 27.5) e = '🥵'; else e = BLASE[aktId()] || '';
